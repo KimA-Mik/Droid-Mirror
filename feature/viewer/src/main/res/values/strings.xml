@@ -1,0 +1,72 @@
+<resources>
+    <string name="viewer_connect_title">Connect</string>
+    <string name="viewer_manual_title">Manual connection</string>
+    <string name="viewer_host_label">Host address</string>
+    <string name="viewer_host_placeholder">192.168.1.10</string>
+    <string name="viewer_port_label">Port</string>
+    <string name="viewer_connect_button">Connect</string>
+
+    <string name="viewer_discovered_title">Nearby hosts</string>
+    <string name="viewer_discovering">Searching for hosts…</string>
+    <string name="viewer_no_hosts">No hosts found yet. Make sure hosting is enabled on the other device.</string>
+    <string name="viewer_discovered_subtitle">%1$s:%2$d</string>
+
+    <string name="viewer_paired_title">Paired devices</string>
+    <string name="viewer_no_paired">No paired devices yet.</string>
+    <string name="viewer_paired_subtitle">%1$s:%2$d</string>
+    <string name="viewer_paired_no_address">No saved address</string>
+
+    <string name="viewer_connecting_title">Connecting</string>
+    <string name="viewer_connecting_message">Connecting to %1$s:%2$d…</string>
+    <string name="viewer_connecting_unknown">Connecting to host…</string>
+    <string name="viewer_cancel">Cancel</string>
+
+    <string name="viewer_pin_title">Enter pairing PIN</string>
+    <string name="viewer_pin_message">Enter the PIN shown on %1$s.</string>
+    <string name="viewer_pin_label">PIN</string>
+    <string name="viewer_pin_submit">Connect</string>
+    <string name="viewer_pin_waiting">Waiting for host approval…</string>
+    <string name="viewer_pin_invalid">Incorrect PIN. Try again.</string>
+    <string name="viewer_pin_error_generic">Authentication failed. Try again.</string>
+
+    <string name="viewer_error_title">Connection error</string>
+    <string name="viewer_error_config">Could not load app settings.</string>
+    <string name="viewer_error_invalid_address">Enter a valid host address and port.</string>
+    <string name="viewer_error_connection_failed">Could not connect to the host.</string>
+    <string name="viewer_error_connection_lost">Connection to the host was lost.</string>
+    <string name="viewer_error_auth_failed">Authentication failed.</string>
+    <string name="viewer_error_invalid_pin">Incorrect PIN.</string>
+    <string name="viewer_error_invalid_token">Saved pairing is no longer valid. Connect again with a PIN.</string>
+    <string name="viewer_error_access_denied">The host denied access.</string>
+    <string name="viewer_error_too_many_attempts">Too many incorrect PIN attempts.</string>
+    <string name="viewer_error_host_busy">The host is already serving another viewer.</string>
+    <string name="viewer_error_host_disconnected">The host disconnected.</string>
+    <string name="viewer_error_protocol_error">The host sent an incompatible protocol message.</string>
+    <string name="viewer_error_session_failed">The streaming session failed.</string>
+    <string name="viewer_error_discovery_failed">Automatic discovery failed. Use manual connection.</string>
+    <string name="viewer_error_paired_address_missing">This paired device has no saved address. Connect manually or pair again.</string>
+    <string name="viewer_error_storage">Could not access paired devices.</string>
+    <string name="viewer_dismiss">OK</string>
+
+    <string name="viewer_latency">Latency: %1$d ms</string>
+    <string name="viewer_latency_measuring">Measuring latency…</string>
+    <string name="viewer_control_channel">Control channel: %1$s</string>
+    <string name="viewer_channel_open">Open</string>
+    <string name="viewer_channel_connecting">Connecting</string>
+    <string name="viewer_channel_closing">Closing</string>
+    <string name="viewer_channel_closed">Closed</string>
+    <string name="viewer_connection_connected">Connected</string>
+    <string name="viewer_connection_connecting">Connecting…</string>
+    <string name="viewer_connection_disconnected">Disconnected</string>
+    <string name="viewer_connection_failed">Connection failed</string>
+    <string name="viewer_disconnect">Disconnect</string>
+
+    <string name="viewer_nav_back">Back</string>
+    <string name="viewer_nav_home">Home</string>
+    <string name="viewer_nav_recents">Recents</string>
+    <string name="viewer_text_input">Text input</string>
+    <string name="viewer_text_input_title">Send text</string>
+    <string name="viewer_text_input_label">Text</string>
+    <string name="viewer_text_input_send">Send</string>
+    <string name="viewer_text_input_cancel">Cancel</string>
+</resources>

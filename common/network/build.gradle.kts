@@ -28,13 +28,13 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
-    implementation(libs.ktor.client.core)
+    api(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.websockets)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.websockets)
-    implementation(libs.webrtc.android)
+    api(libs.webrtc.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.coroutines.test)

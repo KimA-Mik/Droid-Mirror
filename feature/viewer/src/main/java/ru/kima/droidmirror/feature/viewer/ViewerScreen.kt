@@ -1,0 +1,465 @@
+package ru.kima.droidmirror.feature.viewer
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
+import ru.kima.droidmirror.common.network.WebRtcConnectionState
+import ru.kima.droidmirror.common.network.WebRtcDataChannelState
+import ru.kima.droidmirror.common.protocol.NavigationAction
+import ru.kima.droidmirror.common.protocol.NavigationCommand
+import ru.kima.droidmirror.common.protocol.NormalizedPoint
+import ru.kima.droidmirror.common.protocol.TextInput
+import ru.kima.droidmirror.common.protocol.TouchGesture
+import ru.kima.droidmirror.common.protocol.TouchStroke
+import java.util.concurrent.atomic.AtomicLong
+
+@Composable
+fun ViewerScreen(
+    viewModel: ViewerViewModel = hiltViewModel(),
+    onClose: () -> Unit = {},
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val activeStream = state.activeStream
+
+    LaunchedEffect(activeStream?.sessionId) {
+        if (activeStream == null) {
+            onClose()
+        }
+    }
+
+    BackHandler(enabled = activeStream != null) {
+        viewModel.disconnect()
+    }
+
+    if (activeStream == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        )
+        return
+    }
+
+    var showTextInput by remember { mutableStateOf(false) }
+    val gestureIdCounter = remember { AtomicLong(0L) }
+    val rendererHolder = remember { mutableStateOf<SurfaceViewRenderer?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            rendererHolder.value?.let { renderer ->
+                viewModel.detachRenderer(renderer)
+                runCatching { renderer.release() }
+            }
+            rendererHolder.value = null
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        AndroidView(
+            factory = { context ->
+                SurfaceViewRenderer(context).apply {
+                    init(viewModel.eglBaseContext, null)
+                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                    setEnableHardwareScaler(true)
+                    setMirror(false)
+                    rendererHolder.value = this
+                    viewModel.attachRenderer(this)
+                }
+            },
+            update = { renderer ->
+                viewModel.attachRenderer(renderer)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    captureMultiTouchGestures(
+                        nextGestureId = { gestureIdCounter.incrementAndGet() },
+                        onGesture = { gesture -> viewModel.sendControl(gesture) },
+                    )
+                },
+        )
+
+        ViewerTopOverlay(
+            active = activeStream,
+            onTextInput = { showTextInput = true },
+            onDisconnect = viewModel::disconnect,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        ViewerNavigationBar(
+            onNavigation = { command ->
+                viewModel.sendControl(NavigationAction(command))
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        )
+    }
+
+    if (showTextInput) {
+        TextInputDialog(
+            onDismiss = { showTextInput = false },
+            onSend = { text ->
+                viewModel.sendControl(TextInput(text))
+                showTextInput = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ViewerTopOverlay(
+    active: ActiveViewerStream,
+    onTextInput: () -> Unit,
+    onDisconnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = Color.Black.copy(alpha = 0.58f),
+            contentColor = Color.White,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = active.hostDeviceName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = connectionStateText(active.connectionState),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f),
+                )
+                when {
+                    active.latencyMs != null -> Text(
+                        text = stringResource(R.string.viewer_latency, active.latencyMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+
+                    active.connectionState == WebRtcConnectionState.CONNECTED -> Text(
+                        text = stringResource(R.string.viewer_latency_measuring),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        R.string.viewer_control_channel,
+                        channelStateText(active.dataChannelState),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalIconButton(
+                onClick = onTextInput,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.58f),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Keyboard,
+                    contentDescription = stringResource(R.string.viewer_text_input),
+                )
+            }
+            FilledTonalIconButton(
+                onClick = onDisconnect,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.58f),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.viewer_disconnect),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerNavigationBar(
+    onNavigation: (NavigationCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = Color.Black.copy(alpha = 0.68f),
+        contentColor = Color.White,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = { onNavigation(NavigationCommand.BACK) },
+                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.viewer_nav_back),
+                )
+            }
+            IconButton(
+                onClick = { onNavigation(NavigationCommand.HOME) },
+                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Home,
+                    contentDescription = stringResource(R.string.viewer_nav_home),
+                )
+            }
+            IconButton(
+                onClick = { onNavigation(NavigationCommand.RECENTS) },
+                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Menu,
+                    contentDescription = stringResource(R.string.viewer_nav_recents),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextInputDialog(
+    onDismiss: () -> Unit,
+    onSend: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.viewer_text_input_title)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.viewer_text_input_label)) },
+                singleLine = false,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSend(text) },
+                enabled = text.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.viewer_text_input_send))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.viewer_text_input_cancel))
+            }
+        },
+    )
+}
+
+private class MutableStroke(
+    val pointerId: Int,
+    val downTimeMs: Long,
+    var lastTimeMs: Long,
+    var endTimeMs: Long? = null,
+    val points: MutableList<NormalizedPoint> = mutableListOf(),
+)
+
+private suspend fun PointerInputScope.captureMultiTouchGestures(
+    nextGestureId: () -> Long,
+    onGesture: (TouchGesture) -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val width = size.width.toFloat()
+        val height = size.height.toFloat()
+        if (width <= 0f || height <= 0f) {
+            down.consume()
+            return@awaitEachGesture
+        }
+
+        val gestureStartTime = down.uptimeMillis
+        val strokes = LinkedHashMap<PointerId, MutableStroke>()
+
+        fun normalize(position: Offset): NormalizedPoint = NormalizedPoint(
+            x = (position.x / width).coerceIn(0f, 1f),
+            y = (position.y / height).coerceIn(0f, 1f),
+        )
+
+        fun startStroke(change: PointerInputChange) {
+            strokes[change.id] = MutableStroke(
+                pointerId = change.id.value.toInt(),
+                downTimeMs = change.uptimeMillis,
+                lastTimeMs = change.uptimeMillis,
+                points = mutableListOf(normalize(change.position)),
+            )
+        }
+
+        fun appendPoint(change: PointerInputChange, force: Boolean) {
+            val stroke = strokes[change.id] ?: return
+            val point = normalize(change.position)
+            stroke.lastTimeMs = change.uptimeMillis
+            val last = stroke.points.lastOrNull()
+            val farEnough = last == null || squaredDistance(last, point) >=
+                    MIN_POINT_DISTANCE * MIN_POINT_DISTANCE
+            if (force || farEnough) {
+                if (last != point) {
+                    stroke.points.add(point)
+                }
+            }
+        }
+
+        startStroke(down)
+        down.consume()
+
+        while (true) {
+            val event = awaitPointerEvent()
+            var anyPressed = false
+            for (change in event.changes) {
+                if (change.changedToDownIgnoreConsumed()) {
+                    startStroke(change)
+                }
+                if (change.changedToUpIgnoreConsumed()) {
+                    appendPoint(change, force = true)
+                    strokes[change.id]?.let { stroke ->
+                        stroke.endTimeMs = change.uptimeMillis
+                    }
+                } else if (change.pressed) {
+                    appendPoint(change, force = false)
+                }
+                if (change.pressed) anyPressed = true
+                change.consume()
+            }
+            if (!anyPressed) break
+        }
+
+        val gestureEndTime = strokes.values.maxOfOrNull { it.endTimeMs ?: it.lastTimeMs }
+            ?: gestureStartTime
+        val protocolStrokes = strokes.values.mapNotNull { stroke ->
+            if (stroke.points.isEmpty()) return@mapNotNull null
+            val duration = ((stroke.endTimeMs ?: gestureEndTime) - stroke.downTimeMs)
+                .coerceAtLeast(1L)
+            TouchStroke(
+                pointerId = stroke.pointerId,
+                startTimeMs = (stroke.downTimeMs - gestureStartTime).coerceAtLeast(0L),
+                durationMs = duration,
+                path = stroke.points.toList(),
+            )
+        }
+        if (protocolStrokes.isNotEmpty()) {
+            onGesture(
+                TouchGesture(
+                    gestureId = nextGestureId(),
+                    strokes = protocolStrokes,
+                ),
+            )
+        }
+    }
+}
+
+private fun squaredDistance(a: NormalizedPoint, b: NormalizedPoint): Float {
+    val dx = a.x - b.x
+    val dy = a.y - b.y
+    return dx * dx + dy * dy
+}
+
+@Composable
+private fun connectionStateText(state: WebRtcConnectionState): String = when (state) {
+    WebRtcConnectionState.CONNECTED -> stringResource(R.string.viewer_connection_connected)
+    WebRtcConnectionState.CONNECTING,
+    WebRtcConnectionState.NEW,
+        -> stringResource(R.string.viewer_connection_connecting)
+
+    WebRtcConnectionState.FAILED -> stringResource(R.string.viewer_connection_failed)
+    WebRtcConnectionState.DISCONNECTED,
+    WebRtcConnectionState.CLOSED,
+        -> stringResource(R.string.viewer_connection_disconnected)
+}
+
+@Composable
+private fun channelStateText(state: WebRtcDataChannelState): String = when (state) {
+    WebRtcDataChannelState.OPEN -> stringResource(R.string.viewer_channel_open)
+    WebRtcDataChannelState.CONNECTING -> stringResource(R.string.viewer_channel_connecting)
+    WebRtcDataChannelState.CLOSING -> stringResource(R.string.viewer_channel_closing)
+    WebRtcDataChannelState.CLOSED -> stringResource(R.string.viewer_channel_closed)
+}
+
+private const val MIN_POINT_DISTANCE = 0.004f

@@ -1,0 +1,47 @@
+<resources>
+    <string name="settings_title">Настройки</string>
+
+    <string name="settings_device_title">Устройство</string>
+    <string name="settings_device_name_label">Имя устройства</string>
+    <string name="settings_host_port_label">Порт хоста</string>
+    <string name="settings_host_port_invalid">Введите порт от 1 до 65535</string>
+    <string name="settings_save_device">Сохранить изменения</string>
+
+    <string name="settings_video_title">Качество видео</string>
+    <string name="settings_video_option">%1$d × %2$d · %3$d кадр/с</string>
+
+    <string name="settings_appearance_title">Оформление</string>
+    <string name="settings_theme_title">Тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_dynamic_color_title">Динамические цвета</string>
+    <string name="settings_dynamic_color_description">Цвета на основе обоев на Android 12+</string>
+
+    <string name="settings_paired_title">Сопряжённые устройства</string>
+    <string name="settings_paired_empty">Сопряжённых устройств пока нет.</string>
+    <string name="settings_paired_device_id">ID: %1$s</string>
+    <string name="settings_paired_address">Последний адрес: %1$s:%2$d</string>
+    <string name="settings_paired_remove">Удалить сопряжённое устройство</string>
+    <string name="settings_remove_dialog_title">Удалить сопряжённое устройство?</string>
+    <string name="settings_remove_dialog_message">Удалить %1$s? Для подключения снова потребуется PIN.</string>
+    <string name="settings_remove_confirm">Удалить</string>
+    <string name="settings_cancel">Отмена</string>
+
+    <string name="settings_permissions_title">Разрешения</string>
+    <string name="settings_permission_accessibility">Служба спец. возможностей</string>
+    <string name="settings_permission_accessibility_description">Нужна на устройстве-хосте для удалённого управления.</string>
+    <string name="settings_permission_notifications">Уведомления</string>
+    <string name="settings_permission_notifications_description">Показывает уведомление об активной трансляции экрана.</string>
+    <string name="settings_permission_local_network">Локальная сеть</string>
+    <string name="settings_permission_local_network_description">Нужна для поиска и подключения к устройствам по Wi-Fi.</string>
+    <string name="settings_permission_granted">Разрешено</string>
+    <string name="settings_permission_denied">Не разрешено</string>
+    <string name="settings_open_accessibility">Открыть настройки</string>
+    <string name="settings_allow">Разрешить</string>
+
+    <string name="settings_about_title">О приложении</string>
+    <string name="settings_app_version">Версия приложения</string>
+    <string name="settings_protocol_version">Версия протокола</string>
+    <string name="settings_version_unknown">Неизвестно</string>
+</resources>

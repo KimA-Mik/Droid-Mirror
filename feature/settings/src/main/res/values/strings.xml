@@ -1,0 +1,47 @@
+<resources>
+    <string name="settings_title">Settings</string>
+
+    <string name="settings_device_title">Device</string>
+    <string name="settings_device_name_label">Device name</string>
+    <string name="settings_host_port_label">Host port</string>
+    <string name="settings_host_port_invalid">Enter a port from 1 to 65535</string>
+    <string name="settings_save_device">Save changes</string>
+
+    <string name="settings_video_title">Video quality</string>
+    <string name="settings_video_option">%1$d × %2$d · %3$d fps</string>
+
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color_title">Dynamic color</string>
+    <string name="settings_dynamic_color_description">Use wallpaper-based colors on Android 12+</string>
+
+    <string name="settings_paired_title">Paired devices</string>
+    <string name="settings_paired_empty">No paired devices yet.</string>
+    <string name="settings_paired_device_id">ID: %1$s</string>
+    <string name="settings_paired_address">Last address: %1$s:%2$d</string>
+    <string name="settings_paired_remove">Remove paired device</string>
+    <string name="settings_remove_dialog_title">Remove paired device?</string>
+    <string name="settings_remove_dialog_message">Remove %1$s? You will need to pair with a PIN again.</string>
+    <string name="settings_remove_confirm">Remove</string>
+    <string name="settings_cancel">Cancel</string>
+
+    <string name="settings_permissions_title">Permissions</string>
+    <string name="settings_permission_accessibility">Accessibility service</string>
+    <string name="settings_permission_accessibility_description">Required on the host device for remote control.</string>
+    <string name="settings_permission_notifications">Notifications</string>
+    <string name="settings_permission_notifications_description">Shows the active screen-hosting notification.</string>
+    <string name="settings_permission_local_network">Local network</string>
+    <string name="settings_permission_local_network_description">Required to discover and connect to devices on Wi-Fi.</string>
+    <string name="settings_permission_granted">Granted</string>
+    <string name="settings_permission_denied">Not granted</string>
+    <string name="settings_open_accessibility">Open settings</string>
+    <string name="settings_allow">Allow</string>
+
+    <string name="settings_about_title">About</string>
+    <string name="settings_app_version">App version</string>
+    <string name="settings_protocol_version">Protocol version</string>
+    <string name="settings_version_unknown">Unknown</string>
+</resources>

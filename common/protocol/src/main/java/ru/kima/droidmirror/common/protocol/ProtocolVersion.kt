@@ -12,7 +12,7 @@ import kotlinx.serialization.encoding.Encoder
  * Integer protocol version carried by every [ProtocolEnvelope].
  *
  * Breaking wire changes bump the version. Additive changes that stay backwards compatible are
- * tolerated through [kotlinx.serialization.json.Json] unknown-field handling.
+ * tolerated because Protobuf decoding skips unknown fields.
  */
 @Serializable(with = ProtocolVersionSerializer::class)
 @JvmInline

@@ -32,7 +32,6 @@ import ru.kima.droidmirror.common.protocol.ControlCodec
 import ru.kima.droidmirror.common.protocol.ControlMessage
 import ru.kima.droidmirror.common.protocol.Disconnect
 import ru.kima.droidmirror.common.protocol.Offer
-import ru.kima.droidmirror.common.protocol.ProtocolEnvelope
 import ru.kima.droidmirror.common.protocol.ProtocolException
 import ru.kima.droidmirror.common.protocol.ScreenLockState
 import ru.kima.droidmirror.common.protocol.SignalingMessage
@@ -232,16 +231,16 @@ class HostWebRtcSession(
         val channel = synchronized(lock) { dataChannel } ?: return false
         if (channel.state() != DataChannel.State.OPEN) return false
 
-        val text = try {
-            controlCodec.encode(ProtocolEnvelope(payload = message))
+        val encoded = try {
+            encodeControlMessage(message, controlCodec)
         } catch (error: ProtocolException) {
             listener.onError(error)
             return false
         }
 
         val buffer = DataChannel.Buffer(
-            ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8)),
-            false,
+            ByteBuffer.wrap(encoded),
+            true,
         )
         return runCatching { channel.send(buffer) }.getOrDefault(false)
     }
@@ -704,18 +703,9 @@ class HostWebRtcSession(
 
                 override fun onMessage(buffer: DataChannel.Buffer) {
                     if (closed) return
-                    if (buffer.binary) {
-                        listener.onProtocolError(
-                            ProtocolException.MalformedMessage(
-                                "Binary control messages are not supported",
-                            ),
-                        )
-                        return
-                    }
-                    val text = buffer.readUtf8Text()
                     try {
-                        val envelope = controlCodec.decode(text)
-                        listener.onControlMessage(envelope.payload)
+                        val message = decodeControlMessage(buffer, controlCodec)
+                        listener.onControlMessage(message)
                     } catch (error: ProtocolException) {
                         listener.onProtocolError(error)
                     }

@@ -4,6 +4,10 @@ import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import ru.kima.droidmirror.common.protocol.ControlCodec
+import ru.kima.droidmirror.common.protocol.ControlMessage
+import ru.kima.droidmirror.common.protocol.ProtocolEnvelope
+import ru.kima.droidmirror.common.protocol.ProtocolException
 import ru.kima.droidmirror.common.protocol.IceCandidate as ProtocolIceCandidate
 
 internal const val CONTROL_DATA_CHANNEL_LABEL = "control"
@@ -23,10 +27,27 @@ internal fun IceCandidate.toProtocolCandidate(sessionId: String): ProtocolIceCan
         usernameFragment = usernameFragment,
     )
 
-internal fun DataChannel.Buffer.readUtf8Text(): String {
+internal fun DataChannel.Buffer.readBytes(): ByteArray {
     val bytes = ByteArray(data.remaining())
     data.duplicate().get(bytes)
-    return bytes.toString(Charsets.UTF_8)
+    return bytes
+}
+
+internal fun encodeControlMessage(
+    message: ControlMessage,
+    controlCodec: ControlCodec,
+): ByteArray = controlCodec.encode(ProtocolEnvelope(payload = message))
+
+internal fun decodeControlMessage(
+    buffer: DataChannel.Buffer,
+    controlCodec: ControlCodec,
+): ControlMessage {
+    if (!buffer.binary) {
+        throw ProtocolException.MalformedMessage(
+            "Text control messages are not supported",
+        )
+    }
+    return controlCodec.decode(buffer.readBytes()).payload
 }
 
 internal open class SimpleSdpObserver(

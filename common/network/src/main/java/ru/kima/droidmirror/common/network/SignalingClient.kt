@@ -8,7 +8,7 @@ import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
-import io.ktor.websocket.readText
+import io.ktor.websocket.readBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,10 +107,10 @@ class SignalingClient(
     suspend fun send(envelope: ProtocolEnvelope<SignalingMessage>) {
         val currentSession = session
             ?: throw SignalingClientException("Signaling client is not connected")
-        val text = codec.encode(envelope)
+        val bytes = codec.encode(envelope)
         sendMutex.withLock {
             try {
-                currentSession.outgoing.send(Frame.Text(text))
+                currentSession.outgoing.send(Frame.Binary(true, bytes))
             } catch (cause: Throwable) {
                 if (cause is CancellationException) throw cause
                 failSession(currentSession, cause)
@@ -161,8 +161,8 @@ class SignalingClient(
         try {
             for (frame in ws.incoming) {
                 when (frame) {
-                    is Frame.Text -> {
-                        val raw = frame.readText()
+                    is Frame.Binary -> {
+                        val raw = frame.readBytes()
                         try {
                             incomingChannel.send(codec.decode(raw))
                         } catch (error: ProtocolException) {
@@ -170,10 +170,10 @@ class SignalingClient(
                         }
                     }
 
-                    is Frame.Binary -> {
+                    is Frame.Text -> {
                         _protocolErrors.emit(
                             ProtocolException.MalformedMessage(
-                                "Binary signaling frames are not supported",
+                                "Text signaling frames are not supported",
                             ),
                         )
                     }

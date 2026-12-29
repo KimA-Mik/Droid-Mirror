@@ -11,8 +11,8 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
+import io.ktor.websocket.readBytes
 import io.ktor.websocket.readReason
-import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -197,8 +197,8 @@ class SignalingServer(
         try {
             for (frame in session.incoming) {
                 when (frame) {
-                    is Frame.Text -> {
-                        val raw = frame.readText()
+                    is Frame.Binary -> {
+                        val raw = frame.readBytes()
                         val envelope = try {
                             codec.decode(raw)
                         } catch (error: ProtocolException) {
@@ -212,11 +212,11 @@ class SignalingServer(
                         }
                     }
 
-                    is Frame.Binary -> {
+                    is Frame.Text -> {
                         handleProtocolError(
                             connection,
                             ProtocolException.MalformedMessage(
-                                "Binary signaling frames are not supported",
+                                "Text signaling frames are not supported",
                             ),
                         )
                     }
@@ -279,9 +279,9 @@ class SignalingServer(
 
         suspend fun send(envelope: ProtocolEnvelope<SignalingMessage>): Boolean {
             return try {
-                val text = codec.encode(envelope)
+                val bytes = codec.encode(envelope)
                 sendMutex.withLock {
-                    session.outgoing.send(Frame.Text(text))
+                    session.outgoing.send(Frame.Binary(true, bytes))
                 }
                 true
             } catch (cancelled: CancellationException) {

@@ -3,9 +3,10 @@ package ru.kima.droidmirror.common.protocol
 import kotlinx.serialization.Serializable
 
 /**
- * Common wire envelope for every signaling and control message.
+ * Common envelope for every signaling and control message.
  *
- * [protocolVersion] is always encoded, because the JSON codecs enable default-value encoding.
+ * The wire representation is a Protobuf frame carrying [protocolVersion], a message type name and
+ * the Protobuf-encoded payload.
  */
 @Serializable
 data class ProtocolEnvelope<T>(

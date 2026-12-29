@@ -1,13 +1,18 @@
 package ru.kima.droidmirror.common.protocol
 
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalSerializationApi::class)
 class ProtocolCodecTest {
     private val codec = ProtocolCodec()
+    private val protoBuf = ProtoBuf { encodeDefaults = true }
 
     @Test
     fun `all signaling messages round trip`() {
@@ -79,9 +84,10 @@ class ProtocolCodecTest {
 
         messages.forEach { message ->
             val encoded = codec.encode(ProtocolEnvelope(payload = message))
-            assertTrue(
-                "Envelope must contain protocolVersion",
-                encoded.contains("\"protocolVersion\":1")
+            assertTrue("Encoded frame must not be empty", encoded.isNotEmpty())
+            assertFalse(
+                "Encoded frame must not be JSON",
+                encoded.toString(Charsets.UTF_8).contains("\"protocolVersion\""),
             )
 
             val decoded = codec.decode(encoded)
@@ -91,37 +97,44 @@ class ProtocolCodecTest {
     }
 
     @Test
-    fun `unknown fields in envelope and payload are ignored`() {
-        val raw = """
-            {
-              "protocolVersion": 1,
-              "futureEnvelopeField": "ignored",
-              "payload": {
-                "type": "offer",
-                "sessionId": "session-1",
-                "sdp": "sdp",
-                "futurePayloadField": 123,
-                "nested": { "anything": true }
-              }
-            }
-        """.trimIndent()
-
-        val decoded = codec.decode(raw)
-
+    fun `unknown envelope and payload fields are ignored`() {
+        val encoded = codec.encode(
+            ProtocolEnvelope(
+                payload = Offer(sessionId = "session-1", sdp = "sdp"),
+            ),
+        )
+        val withUnknownEnvelopeField = encoded + byteArrayOf(0xA0.toByte(), 0x06, 0x01)
         assertEquals(
             Offer(sessionId = "session-1", sdp = "sdp"),
-            decoded.payload,
+            codec.decode(withUnknownEnvelopeField).payload,
         )
+
+        val futureOffer = FutureOffer(
+            sessionId = "session-1",
+            sdp = "sdp",
+            futureField = 123,
+        )
+        val frame = ProtoEnvelopeFrame(
+            protocolVersion = ProtocolVersion.CURRENT.value,
+            type = "offer",
+            payload = protoBuf.encodeToByteArray(FutureOffer.serializer(), futureOffer),
+            hasPayload = true,
+        )
+        val decoded = codec.decode(
+            protoBuf.encodeToByteArray(ProtoEnvelopeFrame.serializer(), frame),
+        )
+        assertEquals(Offer(sessionId = "session-1", sdp = "sdp"), decoded.payload)
     }
 
     @Test
     fun `unsupported protocol version is rejected explicitly`() {
-        val raw = """
-            {
-              "protocolVersion": 2,
-              "payload": { "type": "disconnect" }
-            }
-        """.trimIndent()
+        val frame = ProtoEnvelopeFrame(
+            protocolVersion = 2,
+            type = MessageTypeNames.DISCONNECT,
+            payload = ByteArray(0),
+            hasPayload = true,
+        )
+        val raw = protoBuf.encodeToByteArray(ProtoEnvelopeFrame.serializer(), frame)
 
         val exception = assertThrows(ProtocolException.UnsupportedVersion::class.java) {
             codec.decode(raw)
@@ -134,12 +147,13 @@ class ProtocolCodecTest {
 
     @Test
     fun `unsupported protocol version is rejected before payload decoding`() {
-        val raw = """
-            {
-              "protocolVersion": 999,
-              "payload": { "type": "message_from_the_future" }
-            }
-        """.trimIndent()
+        val frame = ProtoEnvelopeFrame(
+            protocolVersion = 999,
+            type = "message_from_the_future",
+            payload = ByteArray(0),
+            hasPayload = true,
+        )
+        val raw = protoBuf.encodeToByteArray(ProtoEnvelopeFrame.serializer(), frame)
 
         val exception = assertThrows(ProtocolException.UnsupportedVersion::class.java) {
             codec.decode(raw)
@@ -150,11 +164,13 @@ class ProtocolCodecTest {
 
     @Test
     fun `missing protocol version is rejected`() {
-        val raw = """
-            {
-              "payload": { "type": "disconnect" }
-            }
-        """.trimIndent()
+        val frame = ProtoEnvelopeFrame(
+            protocolVersion = 0,
+            type = MessageTypeNames.DISCONNECT,
+            payload = ByteArray(0),
+            hasPayload = true,
+        )
+        val raw = protoBuf.encodeToByteArray(ProtoEnvelopeFrame.serializer(), frame)
 
         assertThrows(ProtocolException.MissingProtocolVersion::class.java) {
             codec.decode(raw)
@@ -162,24 +178,21 @@ class ProtocolCodecTest {
     }
 
     @Test
-    fun `malformed json is reported as typed error`() {
+    fun `malformed protobuf is reported as typed error`() {
         assertThrows(ProtocolException.MalformedMessage::class.java) {
-            codec.decode("{not json")
-        }
-
-        assertThrows(ProtocolException.MalformedMessage::class.java) {
-            codec.decode("[]")
+            codec.decode(byteArrayOf(0x0A, 0x7F, 0x01))
         }
     }
 
     @Test
     fun `unknown signaling message type is reported as typed error`() {
-        val raw = """
-            {
-              "protocolVersion": 1,
-              "payload": { "type": "future_message", "value": 1 }
-            }
-        """.trimIndent()
+        val frame = ProtoEnvelopeFrame(
+            protocolVersion = 1,
+            type = "future_message",
+            payload = ByteArray(0),
+            hasPayload = true,
+        )
+        val raw = protoBuf.encodeToByteArray(ProtoEnvelopeFrame.serializer(), frame)
 
         val exception = assertThrows(ProtocolException.UnknownMessageType::class.java) {
             codec.decode(raw)
@@ -189,13 +202,14 @@ class ProtocolCodecTest {
     }
 
     @Test
-    fun `missing payload discriminator is malformed`() {
-        val raw = """
-            {
-              "protocolVersion": 1,
-              "payload": { "deviceId": "viewer-1" }
-            }
-        """.trimIndent()
+    fun `missing payload is malformed`() {
+        val frame = ProtoEnvelopeFrame(
+            protocolVersion = 1,
+            type = MessageTypeNames.OFFER,
+            payload = ByteArray(0),
+            hasPayload = false,
+        )
+        val raw = protoBuf.encodeToByteArray(ProtoEnvelopeFrame.serializer(), frame)
 
         assertThrows(ProtocolException.MalformedMessage::class.java) {
             codec.decode(raw)
@@ -219,14 +233,12 @@ class ProtocolCodecTest {
         val v2Codec = ProtocolCodec(
             supportedVersions = ProtocolVersion(1)..ProtocolVersion(2),
         )
-        val raw = """
-            {
-              "protocolVersion": 2,
-              "payload": { "type": "disconnect" }
-            }
-        """.trimIndent()
+        val envelope = ProtocolEnvelope<SignalingMessage>(
+            protocolVersion = ProtocolVersion(2),
+            payload = Disconnect(),
+        )
 
-        val decoded = v2Codec.decode(raw)
+        val decoded = v2Codec.decode(v2Codec.encode(envelope))
 
         assertEquals(ProtocolVersion(2), decoded.protocolVersion)
         assertEquals(Disconnect(), decoded.payload)
@@ -239,4 +251,11 @@ class ProtocolCodecTest {
         assertFalse(ProtocolVersion(0).isSupported)
         assertFalse(ProtocolVersion(2).isSupported)
     }
+
+    @Serializable
+    private data class FutureOffer(
+        val sessionId: String,
+        val sdp: String,
+        val futureField: Int = 0,
+    )
 }

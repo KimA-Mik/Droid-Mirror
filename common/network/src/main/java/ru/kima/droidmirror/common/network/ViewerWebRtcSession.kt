@@ -252,11 +252,9 @@ class ViewerWebRtcSession(
                                 .also { pendingRemoteCandidates.clear() }
                         }
                         queued.forEach { candidate ->
-                            val added = runCatching { connection.addIceCandidate(candidate) }
-                                .getOrDefault(false)
-                            if (!added) {
-                                listener.onError(WebRtcException("Failed to add queued ICE candidate"))
-                            }
+                            // A rejected duplicate or late candidate is not fatal: ICE can still
+                            // connect through the remaining candidates.
+                            runCatching { connection.addIceCandidate(candidate) }
                         }
                         createAnswer(connection)
                     }
@@ -316,10 +314,8 @@ class ViewerWebRtcSession(
         }
         if (!shouldAdd) return
 
-        val added = runCatching { connection.addIceCandidate(candidate) }.getOrDefault(false)
-        if (!added) {
-            listener.onError(WebRtcException("Failed to add remote ICE candidate"))
-        }
+        // Ignore rejected duplicate or late candidates instead of tearing down a healthy session.
+        runCatching { connection.addIceCandidate(candidate) }
     }
 
     private fun attachRemoteVideoTrack(track: VideoTrack) {

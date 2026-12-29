@@ -514,6 +514,24 @@ class HostController @Inject constructor(
 
                 override fun onConnectionStateChanged(state: WebRtcConnectionState) {
                     updateActiveSession(runtime, sessionId) { it.connectionState = state }
+                    if (state == WebRtcConnectionState.FAILED ||
+                        state == WebRtcConnectionState.CLOSED
+                    ) {
+                        scope.launch {
+                            val isActive = synchronized(lock) {
+                                runtime === this@HostController.runtime &&
+                                        runtime.active?.sessionId == sessionId
+                            }
+                            if (isActive) {
+                                terminateActiveSession(
+                                    runtime = runtime,
+                                    sessionId = sessionId,
+                                    reason = DisconnectReason.NETWORK_ERROR,
+                                    message = "WebRTC session ended",
+                                )
+                            }
+                        }
+                    }
                 }
 
                 override fun onDataChannelStateChanged(state: WebRtcDataChannelState) {
@@ -970,8 +988,17 @@ class HostController @Inject constructor(
 
     private fun handleClientDisconnected(runtime: HostingRuntime, clientId: String) {
         val active = synchronized(lock) {
-            if (runtime === this.runtime && runtime.active?.clientId == clientId) {
-                runtime.active.also { runtime.active = null }
+            val current = runtime.active
+            if (runtime === this.runtime && current != null && current.clientId == clientId) {
+                if (current.isEstablished()) {
+                    // Signaling is only needed for negotiation. Keep an already connected media
+                    // session alive through transient WebSocket drops, Wi-Fi hiccups and screen
+                    // locking on either device.
+                    null
+                } else {
+                    runtime.active = null
+                    current
+                }
             } else {
                 null
             }
@@ -1117,7 +1144,11 @@ class HostController @Inject constructor(
         val rtcSession: HostWebRtcSession,
         var connectionState: WebRtcConnectionState = WebRtcConnectionState.NEW,
         var dataChannelState: WebRtcDataChannelState = WebRtcDataChannelState.CLOSED,
-    )
+    ) {
+        fun isEstablished(): Boolean =
+            connectionState == WebRtcConnectionState.CONNECTED ||
+                    dataChannelState == WebRtcDataChannelState.OPEN
+    }
 
     private data class OutgoingSignal(
         val runtime: HostingRuntime,

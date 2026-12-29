@@ -21,6 +21,7 @@ import ru.kima.droidmirror.common.network.DiscoveredService
 import ru.kima.droidmirror.common.network.NsdDiscoveryState
 import ru.kima.droidmirror.common.network.NsdServiceDiscovery
 import ru.kima.droidmirror.common.network.SignalingClient
+import ru.kima.droidmirror.common.network.SignalingClientState
 import ru.kima.droidmirror.common.network.ViewerWebRtcSession
 import ru.kima.droidmirror.common.network.WebRtcConnectionState
 import ru.kima.droidmirror.common.network.WebRtcCore
@@ -108,7 +109,9 @@ class ViewerController @Inject constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
-                    terminateAttempt(outgoing.attempt, ViewerError.CONNECTION_LOST)
+                    if (!isRtcConnected(outgoing.attempt)) {
+                        terminateAttempt(outgoing.attempt, ViewerError.CONNECTION_LOST)
+                    }
                 }
             }
         }
@@ -377,6 +380,17 @@ class ViewerController @Inject constructor(
         try {
             client.connect(host, port)
             if (!isCurrent(newAttempt)) return
+            newAttempt.signalingStateJob = scope.launch {
+                client.state.collect { state ->
+                    if (state is SignalingClientState.Failed ||
+                        state is SignalingClientState.Disconnected
+                    ) {
+                        if (!isRtcConnected(newAttempt)) {
+                            terminateAttempt(newAttempt, ViewerError.CONNECTION_LOST)
+                        }
+                    }
+                }
+            }
             client.send(
                 Hello(
                     deviceId = config.deviceId,
@@ -747,6 +761,8 @@ class ViewerController @Inject constructor(
         attempt.incomingJob = null
         attempt.errorJob?.cancel()
         attempt.errorJob = null
+        attempt.signalingStateJob?.cancel()
+        attempt.signalingStateJob = null
 
         val rtcSession = synchronized(lock) {
             attempt.rtcSession.also { attempt.rtcSession = null }
@@ -776,6 +792,10 @@ class ViewerController @Inject constructor(
     private fun isCurrent(attempt: ViewerAttempt): Boolean =
         synchronized(lock) { this.attempt === attempt }
 
+    private fun isRtcConnected(attempt: ViewerAttempt): Boolean = synchronized(lock) {
+        attempt.rtcSession?.connectionState?.value == WebRtcConnectionState.CONNECTED
+    }
+
     private class ViewerAttempt(
         val id: Long,
         val targetHost: String,
@@ -784,6 +804,7 @@ class ViewerController @Inject constructor(
     ) {
         var incomingJob: Job? = null
         var errorJob: Job? = null
+        var signalingStateJob: Job? = null
         var pingJob: Job? = null
         var rtcSession: ViewerWebRtcSession? = null
         var pendingAuth: PendingAuth? = null

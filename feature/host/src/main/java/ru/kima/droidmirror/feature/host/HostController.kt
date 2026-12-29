@@ -493,6 +493,7 @@ class HostController @Inject constructor(
                 width = runtime.config.videoConfig.width,
                 height = runtime.config.videoConfig.height,
                 fps = runtime.config.videoConfig.fps,
+                bitrateKbps = runtime.config.videoConfig.bitrateKbps,
             ),
             controlCodec = controlCodec,
             listener = object : WebRtcSessionListener {

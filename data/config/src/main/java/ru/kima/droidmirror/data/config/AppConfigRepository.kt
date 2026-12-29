@@ -51,6 +51,18 @@ class AppConfigRepository @Inject constructor(
         update { it.copy(videoConfig = config) }
     }
 
+    suspend fun setVideoBitrate(bitrateKbps: Int) {
+        require(bitrateKbps in VideoConfig.MIN_BITRATE_KBPS..VideoConfig.MAX_BITRATE_KBPS) {
+            "video bitrate must be in ${VideoConfig.MIN_BITRATE_KBPS}.." +
+                    "${VideoConfig.MAX_BITRATE_KBPS} kbps, was $bitrateKbps"
+        }
+        update { config ->
+            config.copy(
+                videoConfig = config.videoConfig.copy(bitrateKbps = bitrateKbps),
+            )
+        }
+    }
+
     suspend fun setVideoResolution(width: Int, height: Int) {
         update { config ->
             config.copy(

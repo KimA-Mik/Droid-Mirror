@@ -50,6 +50,7 @@ class WebRtcCore @Inject constructor(
                 continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
                 enableCpuOveruseDetection = true
                 enableImplicitRollback = true
+                enableDscp = true
             }
         val dependencies = PeerConnectionDependencies.builder(observer)
             .createPeerConnectionDependencies()

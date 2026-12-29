@@ -40,11 +40,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.kima.droidmirror.data.config.ThemeMode
 import ru.kima.droidmirror.data.config.VideoConfig
 import ru.kima.droidmirror.data.database.PairedDeviceEntity
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
@@ -99,6 +103,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         state = state,
         onSaveDevice = viewModel::saveDeviceSettings,
         onVideoConfigSelected = viewModel::setVideoConfig,
+        onVideoBitrateChanged = viewModel::setVideoBitrate,
         onThemeModeSelected = viewModel::setThemeMode,
         onDynamicColorChanged = viewModel::setDynamicColor,
         onRemovePairedDevice = viewModel::removePairedDevice,
@@ -129,6 +134,7 @@ fun SettingsContent(
     state: SettingsUiState,
     onSaveDevice: (String, Int) -> Unit,
     onVideoConfigSelected: (VideoConfig) -> Unit,
+    onVideoBitrateChanged: (Int) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onDynamicColorChanged: (Boolean) -> Unit,
     onRemovePairedDevice: (String) -> Unit,
@@ -157,6 +163,7 @@ fun SettingsContent(
         VideoSettingsCard(
             current = state.config.videoConfig,
             onSelect = onVideoConfigSelected,
+            onBitrateChanged = onVideoBitrateChanged,
         )
 
         AppearanceSettingsCard(
@@ -252,14 +259,31 @@ private fun DeviceSettingsCard(
 private fun VideoSettingsCard(
     current: VideoConfig,
     onSelect: (VideoConfig) -> Unit,
+    onBitrateChanged: (Int) -> Unit,
 ) {
-    val options = remember(current) {
-        if (current in VideoConfig.presets) {
+    val options = remember(current.width, current.height, current.fps) {
+        if (VideoConfig.presets.any { it.matchesResolution(current) }) {
             VideoConfig.presets
         } else {
             listOf(current) + VideoConfig.presets
         }
     }
+    val selectedPreset = VideoConfig.presets.firstOrNull { it.matchesResolution(current) }
+    val bitrateCustomized =
+        selectedPreset == null || current.bitrateKbps != selectedPreset.bitrateKbps
+    val sliderState = rememberSliderState(
+        value = current.bitrateKbps.toFloat(),
+        steps = BITRATE_SLIDER_STEPS,
+        trackRange = VideoConfig.MIN_BITRATE_KBPS.toFloat()..
+                VideoConfig.MAX_BITRATE_KBPS.toFloat(),
+    )
+    LaunchedEffect(current.bitrateKbps) {
+        val target = current.bitrateKbps.toFloat()
+        if (sliderState.value != target) {
+            sliderState.value = target
+        }
+    }
+    val sliderBitrate = snapBitrateKbps(sliderState.value)
 
     SettingsCard(
         icon = Icons.Rounded.Videocam,
@@ -267,17 +291,67 @@ private fun VideoSettingsCard(
     ) {
         options.forEach { option ->
             SelectableRow(
-                selected = option == current,
+                selected = option.matchesResolution(current),
                 title = stringResource(
                     R.string.settings_video_option,
                     option.width,
                     option.height,
                     option.fps,
                 ),
-                onClick = { onSelect(option) },
+                onClick = {
+                    val bitrateKbps = if (bitrateCustomized) {
+                        current.bitrateKbps
+                    } else {
+                        option.bitrateKbps
+                    }
+                    onSelect(
+                        VideoConfig(
+                            width = option.width,
+                            height = option.height,
+                            fps = option.fps,
+                            bitrateKbps = bitrateKbps,
+                        ),
+                    )
+                },
             )
         }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_bitrate_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.settings_bitrate_value, sliderBitrate),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            state = sliderState,
+            onValueChange = { value ->
+                sliderState.value = snapBitrateKbps(value).toFloat()
+            },
+            onValueChangeFinished = {
+                onBitrateChanged(snapBitrateKbps(sliderState.value))
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
+}
+
+private fun snapBitrateKbps(rawValue: Float): Int {
+    val clamped = rawValue.roundToInt()
+        .coerceIn(VideoConfig.MIN_BITRATE_KBPS, VideoConfig.MAX_BITRATE_KBPS)
+    val offset = clamped - VideoConfig.MIN_BITRATE_KBPS
+    val snappedOffset = ((offset + VideoConfig.BITRATE_STEP_KBPS / 2) /
+            VideoConfig.BITRATE_STEP_KBPS) * VideoConfig.BITRATE_STEP_KBPS
+    return (VideoConfig.MIN_BITRATE_KBPS + snappedOffset)
+        .coerceIn(VideoConfig.MIN_BITRATE_KBPS, VideoConfig.MAX_BITRATE_KBPS)
 }
 
 @Composable
@@ -642,3 +716,7 @@ private fun themeModeTitle(mode: ThemeMode): String = when (mode) {
 }
 
 private const val LOCAL_NETWORK_PERMISSION_API = 37
+
+private val BITRATE_SLIDER_STEPS =
+    (VideoConfig.MAX_BITRATE_KBPS - VideoConfig.MIN_BITRATE_KBPS) /
+            VideoConfig.BITRATE_STEP_KBPS - 1

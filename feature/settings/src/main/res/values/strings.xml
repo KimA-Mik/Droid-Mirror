@@ -9,6 +9,8 @@
 
     <string name="settings_video_title">Video quality</string>
     <string name="settings_video_option">%1$d × %2$d · %3$d fps</string>
+    <string name="settings_bitrate_title">Bitrate</string>
+    <string name="settings_bitrate_value">%1$d kbps</string>
 
     <string name="settings_appearance_title">Appearance</string>
     <string name="settings_theme_title">Theme</string>

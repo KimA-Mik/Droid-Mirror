@@ -64,6 +64,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setVideoBitrate(bitrateKbps: Int) {
+        viewModelScope.launch {
+            configRepository.setVideoBitrate(bitrateKbps)
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             configRepository.setThemeMode(mode)

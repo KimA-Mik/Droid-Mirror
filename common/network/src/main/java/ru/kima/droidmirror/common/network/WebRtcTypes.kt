@@ -26,10 +26,12 @@ data class VideoCaptureConfig(
     val width: Int = 1280,
     val height: Int = 720,
     val fps: Int = 30,
+    val bitrateKbps: Int = 0,
 ) {
     init {
         require(width > 0 && height > 0) { "Video dimensions must be positive" }
         require(fps in 1..120) { "Video fps must be in 1..120, was $fps" }
+        require(bitrateKbps >= 0) { "Video bitrate must not be negative, was $bitrateKbps" }
     }
 }
 

@@ -20,6 +20,7 @@ import org.webrtc.DataChannel
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
+import org.webrtc.RtpParameters
 import org.webrtc.RtpTransceiver
 import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SessionDescription
@@ -173,6 +174,7 @@ class HostWebRtcSession(
                 RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY),
             )
             preferH264(transceiver)
+            configureVideoEncoding(connection, transceiver)
 
             val channel = connection.createDataChannel(
                 CONTROL_DATA_CHANNEL_LABEL,
@@ -190,7 +192,7 @@ class HostWebRtcSession(
             registerDisplayListener()
             registerScreenLockReceiver()
 
-            createOffer(connection)
+            createOffer(connection, transceiver)
         } catch (cause: Throwable) {
             listener.onError(WebRtcException("Unable to start host WebRTC session", cause))
             close()
@@ -603,7 +605,7 @@ class HostWebRtcSession(
         sendControl(VideoStreamDimensions(width = width, height = height))
     }
 
-    private fun createOffer(connection: PeerConnection) {
+    private fun createOffer(connection: PeerConnection, transceiver: RtpTransceiver) {
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "false"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
@@ -617,6 +619,7 @@ class HostWebRtcSession(
                             object : SimpleSdpObserver(
                                 onSetSuccess = {
                                     if (!closed) {
+                                        configureVideoEncoding(connection, transceiver)
                                         val localDescription =
                                             connection.localDescription ?: description
                                         listener.onLocalSignal(
@@ -724,6 +727,32 @@ class HostWebRtcSession(
                     codec.mimeType?.contains("H264", ignoreCase = true) == true
         }
         runCatching { transceiver.setCodecPreferences(sorted) }
+    }
+
+    private fun configureVideoEncoding(
+        connection: PeerConnection,
+        transceiver: RtpTransceiver,
+    ) {
+        val profile = videoEncodingProfile(videoConfig)
+        val sender = transceiver.sender
+        val parameters = runCatching { sender.parameters }.getOrNull()
+        if (parameters != null) {
+            parameters.degradationPreference =
+                RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
+            parameters.encodings.forEach { encoding ->
+                encoding.minBitrateBps = profile.minBitrateBps
+                encoding.maxBitrateBps = profile.maxBitrateBps
+                encoding.maxFramerate = profile.maxFramerate
+            }
+            runCatching { sender.setParameters(parameters) }
+        }
+        runCatching {
+            connection.setBitrate(
+                profile.minBitrateBps,
+                profile.maxBitrateBps,
+                profile.startBitrateBps,
+            )
+        }
     }
 
     private fun reportError(prefix: String, error: String) {

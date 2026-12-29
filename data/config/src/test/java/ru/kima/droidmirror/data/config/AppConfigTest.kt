@@ -20,7 +20,12 @@ class AppConfigTest {
             deviceId = "device-123",
             deviceName = "Test Phone",
             hostPort = 9000,
-            videoConfig = VideoConfig(width = 1920, height = 1080, fps = 60),
+            videoConfig = VideoConfig(
+                width = 1920,
+                height = 1080,
+                fps = 60,
+                bitrateKbps = 9_500,
+            ),
             themeMode = ThemeMode.DARK,
             dynamicColor = false,
         )
@@ -51,7 +56,12 @@ class AppConfigTest {
 
     @Test
     fun `video config supports 1080p at 60 fps`() {
-        val config = VideoConfig(width = 1920, height = 1080, fps = 60)
+        val config = VideoConfig(
+            width = 1920,
+            height = 1080,
+            fps = 60,
+            bitrateKbps = 12_000,
+        )
 
         assertEquals(1920, config.width)
         assertEquals(1080, config.height)
@@ -75,6 +85,7 @@ class AppConfigTest {
         repository.setHostPort(9123)
         repository.setVideoResolution(854, 480)
         repository.setVideoFps(60)
+        repository.setVideoBitrate(4_500)
         repository.setThemeMode(ThemeMode.DARK)
         repository.setDynamicColor(false)
 
@@ -82,7 +93,10 @@ class AppConfigTest {
         assertEquals(deviceId, updated.deviceId)
         assertEquals("My Phone", updated.deviceName)
         assertEquals(9123, updated.hostPort)
-        assertEquals(VideoConfig(width = 854, height = 480, fps = 60), updated.videoConfig)
+        assertEquals(
+            VideoConfig(width = 854, height = 480, fps = 60, bitrateKbps = 4_500),
+            updated.videoConfig,
+        )
         assertEquals(ThemeMode.DARK, updated.themeMode)
         assertFalse(updated.dynamicColor)
         assertNotEquals(initial, updated)

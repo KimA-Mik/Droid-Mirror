@@ -481,14 +481,13 @@ private suspend fun PointerInputScope.captureMultiTouchGestures(
             val segmentStartMs = (lastFlushTime - gestureStartTime).coerceAtLeast(0L)
             val segmentDurationMs = (now - lastFlushTime).coerceAtLeast(1L)
             val protocolStrokes = strokes.values.mapNotNull { stroke ->
-                if (!stroke.active && stroke.pendingPoints.isEmpty()) {
+                // A stationary pointer needs no update: the host keeps its pointer down in
+                // the continuation stroke until movement or pointer-up arrives. Sending the
+                // same point again would look like a zero-length tap segment.
+                if (stroke.pendingPoints.isEmpty()) {
                     return@mapNotNull null
                 }
-                val path = if (stroke.pendingPoints.isNotEmpty()) {
-                    stroke.pendingPoints.toList().also { stroke.pendingPoints.clear() }
-                } else {
-                    listOf(stroke.currentPoint)
-                }
+                val path = stroke.pendingPoints.toList().also { stroke.pendingPoints.clear() }
                 TouchStroke(
                     pointerId = stroke.pointerId,
                     startTimeMs = segmentStartMs,

@@ -22,7 +22,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Droid(Mirror"
+rootProject.name = "Droid Mirror"
 include(":app")
 include(":common:protocol")
 include(":common:network")

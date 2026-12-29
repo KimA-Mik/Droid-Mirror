@@ -1,3 +1,6 @@
+import com.android.build.api.variant.FilterConfiguration
+import com.android.build.api.variant.VariantOutputConfiguration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -21,11 +24,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles("proguard-rules.pro")
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf("**")
+                keepRules {
+                    includeDefault = true
+                }
             }
         }
     }
@@ -40,9 +58,19 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
+        val versionName = variant.outputs.first().versionName.get()
         variant.outputs.forEach { output ->
-            val versionName = variant.outputs.first().versionName.get()
-            output.outputFileName.set("Droid Mirror ${versionName}.apk")
+            val abi = output.filters
+                .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            val suffix = when (output.outputType) {
+                VariantOutputConfiguration.OutputType.UNIVERSAL -> "-universal"
+                VariantOutputConfiguration.OutputType.ONE_OF_MANY ->
+                    abi?.let { "-$it" }.orEmpty()
+
+                else -> ""
+            }
+            output.outputFileName.set("Droid Mirror ${versionName}${suffix}.apk")
         }
     }
 }

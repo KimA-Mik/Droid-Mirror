@@ -123,6 +123,7 @@ class WebRtcCore @Inject constructor(
         )
         val decoderFactory = DefaultVideoDecoderFactory(eglBase.eglBaseContext)
         return PeerConnectionFactory.builder()
+            .setFieldTrials(LOW_LATENCY_FIELD_TRIALS)
             .setVideoEncoderFactory(encoderFactory)
             .setVideoDecoderFactory(decoderFactory)
             .createPeerConnectionFactory()
@@ -130,6 +131,20 @@ class WebRtcCore @Inject constructor(
 
     companion object {
         private val nativeInitialized = AtomicBoolean(false)
+
+        /**
+         * Keeps the video path optimized for real-time remote control:
+         * - caps the receiver jitter buffer at 100 ms instead of letting it grow with Wi-Fi jitter;
+         * - stamps matching playout-delay hints on outgoing frames;
+         * - paces decoded frames instead of decoding a backlog and showing stale frames;
+         * - reduces the encoder congestion window so bandwidth drops discard frames rather than
+         *   queueing them and adding latency.
+         */
+        internal const val LOW_LATENCY_FIELD_TRIALS =
+            "WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:100/" +
+                    "WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:100/" +
+                    "WebRTC-ZeroPlayoutDelay/min_pacing:12ms,max_decode_queue_size:2/" +
+                    "WebRTC-CongestionWindow/QueueSize:150,MinBitrate:30000,DropFrame:true/"
 
         private fun ensureNativeInitialized(context: Context) {
             if (nativeInitialized.compareAndSet(false, true)) {

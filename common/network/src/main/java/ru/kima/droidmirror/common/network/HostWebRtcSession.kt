@@ -80,7 +80,6 @@ class HostWebRtcSession(
     private var screenLockReceiver: BroadcastReceiver? = null
     private var captureWidth = 0
     private var captureHeight = 0
-    private var densityDpi = 0
     private var screenLocked = false
     private var projectionStopped = false
     private var viewerScreenLocked = false
@@ -150,10 +149,8 @@ class HostWebRtcSession(
             synchronized(lock) { surfaceTextureHelper = helper }
 
             val appContext = webRtcCore.applicationContext
-            val initialDensityDpi = appContext.resources.displayMetrics.densityDpi
             val initialCaptureSize = currentCaptureSize()
             synchronized(lock) {
-                densityDpi = initialDensityDpi
                 captureWidth = initialCaptureSize.first
                 captureHeight = initialCaptureSize.second
             }
@@ -190,7 +187,7 @@ class HostWebRtcSession(
             capturer.startCapture(
                 initialCaptureSize.first,
                 initialCaptureSize.second,
-                initialDensityDpi,
+                videoConfig.fps,
             )
             registerDisplayListener()
             registerScreenLockReceiver()
@@ -363,7 +360,7 @@ class HostWebRtcSession(
         val context: Context
         val width: Int
         val height: Int
-        val dpi: Int
+        val fps: Int
         val previousCapturer: ScreenCapturerAndroid?
         synchronized(lock) {
             if (closed || !started) return false
@@ -372,7 +369,7 @@ class HostWebRtcSession(
             context = webRtcCore.applicationContext
             width = captureWidth
             height = captureHeight
-            dpi = densityDpi
+            fps = videoConfig.fps
             if (width <= 0 || height <= 0) return false
             previousCapturer = screenCapturer
         }
@@ -392,8 +389,8 @@ class HostWebRtcSession(
                 }
                 screenCapturer = newCapturer
             }
-            newCapturer.startCapture(width, height, dpi)
-            runCatching { source.adaptOutputFormat(width, height, videoConfig.fps) }
+            newCapturer.startCapture(width, height, fps)
+            runCatching { source.adaptOutputFormat(width, height, fps) }
             synchronized(lock) {
                 if (closed) return false
                 projectionStopped = false
@@ -538,7 +535,6 @@ class HostWebRtcSession(
         val newSize = currentCaptureSize(capturedWidth, capturedHeight)
         val capturer: ScreenCapturerAndroid?
         val source: VideoSource?
-        val dpi: Int
         synchronized(lock) {
             if (closed || !started) return
             if (newSize.first == captureWidth && newSize.second == captureHeight) return
@@ -546,12 +542,11 @@ class HostWebRtcSession(
             captureHeight = newSize.second
             capturer = screenCapturer
             source = videoSource
-            dpi = densityDpi
         }
 
         if (capturer != null) {
             runCatching {
-                capturer.changeCaptureFormat(newSize.first, newSize.second, dpi)
+                capturer.changeCaptureFormat(newSize.first, newSize.second, videoConfig.fps)
             }
         }
         if (source != null) {

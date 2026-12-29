@@ -78,6 +78,23 @@ data class NavigationAction(
     val command: NavigationCommand,
 ) : ControlMessage
 
+/**
+ * Oriented dimensions of the host video stream. The host sends this when the stream starts and
+ * whenever screen rotation or capture resize changes the encoded video dimensions.
+ */
+@Serializable
+@SerialName(MessageTypeNames.VIDEO_STREAM_DIMENSIONS)
+data class VideoStreamDimensions(
+    val width: Int,
+    val height: Int,
+) : ControlMessage {
+    init {
+        require(width > 0 && height > 0) {
+            "Video stream dimensions must be positive, was ${width}x${height}"
+        }
+    }
+}
+
 @Serializable
 @SerialName(MessageTypeNames.PING)
 data class ControlPing(

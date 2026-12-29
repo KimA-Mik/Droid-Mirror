@@ -1,17 +1,20 @@
 package ru.kima.droidmirror.feature.viewer
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -105,38 +108,65 @@ fun ViewerScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        AndroidView(
-            factory = { context ->
-                SurfaceViewRenderer(context).apply {
-                    init(viewModel.eglBaseContext, null)
-                    setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-                    setEnableHardwareScaler(true)
-                    setMirror(false)
-                    rendererHolder.value = this
-                    viewModel.attachRenderer(this)
-                }
-            },
-            update = { renderer ->
-                viewModel.attachRenderer(renderer)
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        val videoWidth = activeStream.videoWidth
+        val videoHeight = activeStream.videoHeight
+        val hasVideoSize = videoWidth > 0 && videoHeight > 0
+        val videoBoundsModifier = if (
+            hasVideoSize &&
+            maxWidth.value.isFinite() &&
+            maxHeight.value.isFinite()
+        ) {
+            val (fittedWidth, fittedHeight) = fitVideoSize(
+                containerWidth = maxWidth.value,
+                containerHeight = maxHeight.value,
+                videoWidth = videoWidth,
+                videoHeight = videoHeight,
+            )
+            Modifier.size(fittedWidth.dp, fittedHeight.dp)
+        } else {
+            Modifier.fillMaxSize()
+        }
 
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    captureMultiTouchGestures(
-                        nextGestureId = { gestureIdCounter.incrementAndGet() },
-                        onGesture = { gesture -> viewModel.sendControl(gesture) },
-                    )
+                .align(Alignment.Center)
+                .then(videoBoundsModifier),
+        ) {
+            AndroidView(
+                factory = { context ->
+                    ViewerVideoRenderer(context) { width, height ->
+                        viewModel.updateVideoDimensions(width, height)
+                    }.apply {
+                        init(viewModel.eglBaseContext, null)
+                        setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                        setEnableHardwareScaler(true)
+                        setMirror(false)
+                        rendererHolder.value = this
+                        viewModel.attachRenderer(this)
+                    }
                 },
-        )
+                update = { renderer ->
+                    viewModel.attachRenderer(renderer)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        captureMultiTouchGestures(
+                            nextGestureId = { gestureIdCounter.incrementAndGet() },
+                            onGesture = { gesture -> viewModel.sendControl(gesture) },
+                        )
+                    },
+            )
+        }
 
         ViewerTopOverlay(
             active = activeStream,
@@ -164,6 +194,19 @@ fun ViewerScreen(
                 showTextInput = false
             },
         )
+    }
+}
+
+private class ViewerVideoRenderer(
+    context: Context,
+    private val onResolutionChanged: (width: Int, height: Int) -> Unit,
+) : SurfaceViewRenderer(context) {
+    override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
+        super.onFrameResolutionChanged(videoWidth, videoHeight, rotation)
+        val (width, height) = orientedFrameSize(videoWidth, videoHeight, rotation)
+        if (width > 0 && height > 0) {
+            onResolutionChanged(width, height)
+        }
     }
 }
 

@@ -1,7 +1,12 @@
 package ru.kima.droidmirror.common.network
 
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.Looper
+import android.util.DisplayMetrics
+import android.view.Display
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +28,7 @@ import ru.kima.droidmirror.common.protocol.Offer
 import ru.kima.droidmirror.common.protocol.ProtocolEnvelope
 import ru.kima.droidmirror.common.protocol.ProtocolException
 import ru.kima.droidmirror.common.protocol.SignalingMessage
+import ru.kima.droidmirror.common.protocol.VideoStreamDimensions
 import java.io.Closeable
 import java.nio.ByteBuffer
 import ru.kima.droidmirror.common.protocol.IceCandidate as ProtocolIceCandidate
@@ -60,9 +66,20 @@ class HostWebRtcSession(
     private var videoTrack: VideoTrack? = null
     private var dataChannel: DataChannel? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var displayManager: DisplayManager? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var densityDpi = 0
+
     private val pendingRemoteCandidates = ArrayDeque<org.webrtc.IceCandidate>()
 
     private val mediaProjectionCallback = object : MediaProjection.Callback() {
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            scheduleCaptureFormatRefresh(width, height)
+        }
+
         override fun onStop() {
             if (!closed) {
                 updateConnectionState(WebRtcConnectionState.DISCONNECTED)
@@ -120,12 +137,25 @@ class HostWebRtcSession(
             val helper = webRtcCore.createSurfaceTextureHelper("DroidMirrorScreenCapture")
             synchronized(lock) { surfaceTextureHelper = helper }
 
+            val appContext = webRtcCore.applicationContext
+            val initialDensityDpi = appContext.resources.displayMetrics.densityDpi
+            val initialCaptureSize = currentCaptureSize()
+            synchronized(lock) {
+                densityDpi = initialDensityDpi
+                captureWidth = initialCaptureSize.first
+                captureHeight = initialCaptureSize.second
+            }
+
             val source = webRtcCore.createVideoSource(isScreencast = true)
             synchronized(lock) { videoSource = source }
             source.setIsScreencast(true)
-            source.adaptOutputFormat(videoConfig.width, videoConfig.height, videoConfig.fps)
+            source.adaptOutputFormat(
+                initialCaptureSize.first,
+                initialCaptureSize.second,
+                videoConfig.fps,
+            )
 
-            capturer.initialize(helper, webRtcCore.applicationContext, source.capturerObserver)
+            capturer.initialize(helper, appContext, source.capturerObserver)
 
             val track = webRtcCore.createVideoTrack("screen-video", source)
             synchronized(lock) { videoTrack = track }
@@ -144,8 +174,12 @@ class HostWebRtcSession(
             registerDataChannelObserver(channel)
             updateDataChannelState(channel.state().toWebRtcDataChannelState())
 
-            val densityDpi = webRtcCore.applicationContext.resources.displayMetrics.densityDpi
-            capturer.startCapture(videoConfig.width, videoConfig.height, densityDpi)
+            capturer.startCapture(
+                initialCaptureSize.first,
+                initialCaptureSize.second,
+                initialDensityDpi,
+            )
+            registerDisplayListener()
 
             createOffer(connection)
         } catch (cause: Throwable) {
@@ -204,6 +238,7 @@ class HostWebRtcSession(
         val source: VideoSource?
         val track: VideoTrack?
         val channel: DataChannel?
+        val displayRegistration: Pair<DisplayManager, DisplayManager.DisplayListener>?
 
         synchronized(lock) {
             if (closed) return
@@ -214,8 +249,20 @@ class HostWebRtcSession(
             source = videoSource.also { videoSource = null }
             track = videoTrack.also { videoTrack = null }
             channel = dataChannel.also { dataChannel = null }
+            val manager = displayManager.also { displayManager = null }
+            val listener = displayListener.also { displayListener = null }
+            displayRegistration = if (manager != null && listener != null) {
+                manager to listener
+            } else {
+                null
+            }
             pendingRemoteCandidates.clear()
         }
+
+        displayRegistration?.let { (manager, listener) ->
+            runCatching { manager.unregisterDisplayListener(listener) }
+        }
+        mainHandler.removeCallbacksAndMessages(null)
 
         if (capturer != null) {
             runCatching { capturer.stopCapture() }
@@ -245,6 +292,120 @@ class HostWebRtcSession(
 
         updateDataChannelState(WebRtcDataChannelState.CLOSED)
         updateConnectionState(WebRtcConnectionState.CLOSED)
+    }
+
+    private fun registerDisplayListener() {
+        val manager = runCatching {
+            webRtcCore.applicationContext.getSystemService(DisplayManager::class.java)
+        }.getOrNull() ?: return
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    scheduleCaptureFormatRefresh()
+                }
+            }
+        }
+        val accepted = synchronized(lock) {
+            if (closed) {
+                false
+            } else {
+                displayManager = manager
+                displayListener = listener
+                true
+            }
+        }
+        if (!accepted) return
+        runCatching { manager.registerDisplayListener(listener, mainHandler) }
+    }
+
+    private fun scheduleCaptureFormatRefresh(
+        capturedWidth: Int = 0,
+        capturedHeight: Int = 0,
+    ) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            refreshCaptureFormat(capturedWidth, capturedHeight)
+        } else {
+            mainHandler.post { refreshCaptureFormat(capturedWidth, capturedHeight) }
+        }
+    }
+
+    private fun refreshCaptureFormat(capturedWidth: Int = 0, capturedHeight: Int = 0) {
+        val newSize = currentCaptureSize(capturedWidth, capturedHeight)
+        val capturer: ScreenCapturerAndroid?
+        val source: VideoSource?
+        val dpi: Int
+        synchronized(lock) {
+            if (closed || !started) return
+            if (newSize.first == captureWidth && newSize.second == captureHeight) return
+            captureWidth = newSize.first
+            captureHeight = newSize.second
+            capturer = screenCapturer
+            source = videoSource
+            dpi = densityDpi
+        }
+
+        if (capturer != null) {
+            runCatching {
+                capturer.changeCaptureFormat(newSize.first, newSize.second, dpi)
+            }
+        }
+        if (source != null) {
+            // Match the video source aspect ratio to the actual fitted capture size so WebRTC
+            // does not crop the screen content to the configured 16:9 / 9:16 box.
+            runCatching {
+                source.adaptOutputFormat(
+                    newSize.first,
+                    newSize.second,
+                    videoConfig.fps,
+                )
+            }
+        }
+        sendCurrentVideoDimensions()
+    }
+
+    private fun currentCaptureSize(
+        capturedWidth: Int = 0,
+        capturedHeight: Int = 0,
+    ): Pair<Int, Int> {
+        if (capturedWidth > 0 && capturedHeight > 0) {
+            return fitCaptureSize(capturedWidth, capturedHeight, videoConfig)
+        }
+        val context = webRtcCore.applicationContext
+        var realWidth = 0
+        var realHeight = 0
+        val display = runCatching {
+            context.getSystemService(DisplayManager::class.java)
+                ?.getDisplay(Display.DEFAULT_DISPLAY)
+        }.getOrNull()
+        if (display != null) {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            runCatching { display.getRealMetrics(metrics) }
+            realWidth = metrics.widthPixels
+            realHeight = metrics.heightPixels
+        }
+        if (realWidth <= 0 || realHeight <= 0) {
+            val metrics = context.resources.displayMetrics
+            realWidth = metrics.widthPixels
+            realHeight = metrics.heightPixels
+        }
+        return fitCaptureSize(realWidth, realHeight, videoConfig)
+    }
+
+    private fun sendCurrentVideoDimensions() {
+        val width: Int
+        val height: Int
+        synchronized(lock) {
+            if (closed) return
+            width = captureWidth
+            height = captureHeight
+        }
+        if (width <= 0 || height <= 0) return
+        sendControl(VideoStreamDimensions(width = width, height = height))
     }
 
     private fun createOffer(connection: PeerConnection) {
@@ -387,6 +548,9 @@ class HostWebRtcSession(
         if (_dataChannelState.value != state) {
             _dataChannelState.value = state
             listener.onDataChannelStateChanged(state)
+            if (state == WebRtcDataChannelState.OPEN) {
+                sendCurrentVideoDimensions()
+            }
         }
     }
 }

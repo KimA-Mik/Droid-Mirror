@@ -37,6 +37,7 @@ class ControlCodecTest {
             NavigationAction(command = NavigationCommand.BACK),
             NavigationAction(command = NavigationCommand.HOME),
             NavigationAction(command = NavigationCommand.RECENTS),
+            VideoStreamDimensions(width = 576, height = 1280),
             ControlPing(id = 11L, timestampMs = 1_700_000_000_000L),
             ControlPong(id = 11L, timestampMs = 1_700_000_000_000L),
         )
@@ -141,6 +142,24 @@ class ControlCodecTest {
                 "type": "touch_gesture",
                 "gestureId": 1,
                 "strokes": []
+              }
+            }
+        """.trimIndent()
+
+        assertThrows(ProtocolException.MalformedMessage::class.java) {
+            codec.decode(raw)
+        }
+    }
+
+    @Test
+    fun `non-positive video stream dimensions are rejected as malformed`() {
+        val raw = """
+            {
+              "protocolVersion": 1,
+              "payload": {
+                "type": "video_stream_dimensions",
+                "width": 0,
+                "height": 1280
               }
             }
         """.trimIndent()

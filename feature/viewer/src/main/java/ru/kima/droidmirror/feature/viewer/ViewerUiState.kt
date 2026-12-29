@@ -49,6 +49,8 @@ data class ActiveViewerStream(
     val connectionState: WebRtcConnectionState = WebRtcConnectionState.NEW,
     val dataChannelState: WebRtcDataChannelState = WebRtcDataChannelState.CLOSED,
     val latencyMs: Long? = null,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
 )
 
 data class ViewerUiState(

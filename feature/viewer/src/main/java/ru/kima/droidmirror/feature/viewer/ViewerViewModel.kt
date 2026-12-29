@@ -74,4 +74,8 @@ class ViewerViewModel @Inject constructor(
     fun detachRenderer(renderer: SurfaceViewRenderer) {
         viewerController.detachRenderer(renderer)
     }
+
+    fun updateVideoDimensions(width: Int, height: Int) {
+        viewerController.updateVideoDimensions(width, height)
+    }
 }

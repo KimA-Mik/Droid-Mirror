@@ -48,6 +48,7 @@ import ru.kima.droidmirror.common.protocol.SignalingErrorCode
 import ru.kima.droidmirror.common.protocol.SignalingMessage
 import ru.kima.droidmirror.common.protocol.SignalingPing
 import ru.kima.droidmirror.common.protocol.SignalingPong
+import ru.kima.droidmirror.common.protocol.VideoStreamDimensions
 import ru.kima.droidmirror.data.config.AppConfigRepository
 import ru.kima.droidmirror.data.database.PairedDeviceEntity
 import ru.kima.droidmirror.data.database.PairedDeviceRepository
@@ -295,6 +296,20 @@ class ViewerController @Inject constructor(
             attempt?.rtcSession
         }
         session?.detachRenderer(renderer)
+    }
+
+    fun updateVideoDimensions(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val currentAttempt = synchronized(lock) {
+            if (attempt?.closing == false) attempt else null
+        } ?: return
+        updateActiveStream(currentAttempt) {
+            if (it.videoWidth == width && it.videoHeight == height) {
+                it
+            } else {
+                it.copy(videoWidth = width, videoHeight = height)
+            }
+        }
     }
 
     private suspend fun connectInternal(host: String, port: Int) {
@@ -688,6 +703,16 @@ class ViewerController @Inject constructor(
                 session.sendControl(
                     ControlPong(id = message.id, timestampMs = message.timestampMs),
                 )
+            }
+
+            is VideoStreamDimensions -> {
+                updateActiveStream(attempt) {
+                    if (it.videoWidth == message.width && it.videoHeight == message.height) {
+                        it
+                    } else {
+                        it.copy(videoWidth = message.width, videoHeight = message.height)
+                    }
+                }
             }
 
             else -> Unit

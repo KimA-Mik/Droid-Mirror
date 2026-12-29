@@ -15,6 +15,7 @@ internal object MessageTypeNames {
     const val TOUCH_GESTURE = "touch_gesture"
     const val TEXT_INPUT = "text_input"
     const val NAVIGATION_ACTION = "navigation_action"
+    const val VIDEO_STREAM_DIMENSIONS = "video_stream_dimensions"
 
     val SIGNALING_ALL: Set<String> = setOf(
         HELLO,
@@ -34,6 +35,7 @@ internal object MessageTypeNames {
         TOUCH_GESTURE,
         TEXT_INPUT,
         NAVIGATION_ACTION,
+        VIDEO_STREAM_DIMENSIONS,
         PING,
         PONG,
     )

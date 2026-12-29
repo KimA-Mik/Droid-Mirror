@@ -43,5 +43,6 @@ data class HostUiState(
     val pin: String? = null,
     val pendingRequests: List<PendingViewerRequest> = emptyList(),
     val activeViewer: ActiveViewerSession? = null,
+    val needsProjectionConsent: Boolean = false,
     val error: HostError? = null,
 )

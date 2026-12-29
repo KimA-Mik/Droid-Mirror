@@ -38,6 +38,8 @@ class ControlCodecTest {
             NavigationAction(command = NavigationCommand.HOME),
             NavigationAction(command = NavigationCommand.RECENTS),
             VideoStreamDimensions(width = 576, height = 1280),
+            ScreenLockState(locked = true),
+            ScreenLockState(locked = false),
             ControlPing(id = 11L, timestampMs = 1_700_000_000_000L),
             ControlPong(id = 11L, timestampMs = 1_700_000_000_000L),
         )

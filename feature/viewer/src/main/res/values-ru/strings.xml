@@ -60,6 +60,7 @@
     <string name="viewer_connection_disconnected">Отключено</string>
     <string name="viewer_connection_failed">Ошибка подключения</string>
     <string name="viewer_disconnect">Отключиться</string>
+    <string name="viewer_screen_locked">Экран заблокирован</string>
 
     <string name="viewer_nav_back">Назад</string>
     <string name="viewer_nav_home">Домой</string>

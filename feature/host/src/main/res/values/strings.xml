@@ -50,6 +50,10 @@
     <string name="host_channel_closed">Closed</string>
     <string name="host_disconnect">Disconnect</string>
 
+    <string name="host_projection_interrupted_title">Screen sharing paused</string>
+    <string name="host_projection_interrupted_description">The screen was locked, so the system stopped capturing. Start sharing again to resume video for the connected viewer.</string>
+    <string name="host_resume_projection">Resume sharing</string>
+
     <string name="host_error_title">Something went wrong</string>
     <string name="host_error_config">Could not load hosting settings.</string>
     <string name="host_error_projection">Screen projection permission is required to start hosting.</string>

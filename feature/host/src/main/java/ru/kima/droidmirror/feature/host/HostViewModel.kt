@@ -48,6 +48,10 @@ class HostViewModel @Inject constructor(
         hostController.startHosting(consentData)
     }
 
+    fun restartProjection(consentData: Intent) {
+        hostController.restartProjection(consentData)
+    }
+
     fun stopHosting() {
         hostController.stopHosting()
     }

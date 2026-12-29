@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalIconButton
@@ -156,15 +157,25 @@ fun ViewerScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            Box(
+            if (!activeStream.screenLocked) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            captureMultiTouchGestures(
+                                nextGestureId = { gestureIdCounter.incrementAndGet() },
+                                onGesture = { gesture -> viewModel.sendControl(gesture) },
+                            )
+                        },
+                )
+            }
+        }
+
+        if (activeStream.screenLocked) {
+            ViewerLockedPlaceholder(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        captureMultiTouchGestures(
-                            nextGestureId = { gestureIdCounter.incrementAndGet() },
-                            onGesture = { gesture -> viewModel.sendControl(gesture) },
-                        )
-                    },
+                    .background(Color.Black),
             )
         }
 
@@ -175,15 +186,17 @@ fun ViewerScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        ViewerNavigationBar(
-            onNavigation = { command ->
-                viewModel.sendControl(NavigationAction(command))
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        )
+        if (!activeStream.screenLocked) {
+            ViewerNavigationBar(
+                onNavigation = { command ->
+                    viewModel.sendControl(NavigationAction(command))
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            )
+        }
     }
 
     if (showTextInput) {
@@ -194,6 +207,34 @@ fun ViewerScreen(
                 showTextInput = false
             },
         )
+    }
+}
+
+@Composable
+private fun ViewerLockedPlaceholder(
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(56.dp),
+            )
+            Text(
+                text = stringResource(R.string.viewer_screen_locked),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -269,17 +310,19 @@ private fun ViewerTopOverlay(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(
-                onClick = onTextInput,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.58f),
-                    contentColor = Color.White,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Keyboard,
-                    contentDescription = stringResource(R.string.viewer_text_input),
-                )
+            if (!active.screenLocked) {
+                FilledTonalIconButton(
+                    onClick = onTextInput,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.58f),
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Keyboard,
+                        contentDescription = stringResource(R.string.viewer_text_input),
+                    )
+                }
             }
             FilledTonalIconButton(
                 onClick = onDisconnect,

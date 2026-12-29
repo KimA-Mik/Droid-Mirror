@@ -1,10 +1,16 @@
 package ru.kima.droidmirror.common.network
 
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.Display
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +33,7 @@ import ru.kima.droidmirror.common.protocol.Disconnect
 import ru.kima.droidmirror.common.protocol.Offer
 import ru.kima.droidmirror.common.protocol.ProtocolEnvelope
 import ru.kima.droidmirror.common.protocol.ProtocolException
+import ru.kima.droidmirror.common.protocol.ScreenLockState
 import ru.kima.droidmirror.common.protocol.SignalingMessage
 import ru.kima.droidmirror.common.protocol.VideoStreamDimensions
 import java.io.Closeable
@@ -69,9 +76,13 @@ class HostWebRtcSession(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var displayManager: DisplayManager? = null
     private var displayListener: DisplayManager.DisplayListener? = null
+    private var screenLockReceiver: BroadcastReceiver? = null
     private var captureWidth = 0
     private var captureHeight = 0
     private var densityDpi = 0
+    private var screenLocked = false
+    private var projectionStopped = false
+    private var viewerScreenLocked = false
 
     private val pendingRemoteCandidates = ArrayDeque<org.webrtc.IceCandidate>()
 
@@ -81,10 +92,7 @@ class HostWebRtcSession(
         }
 
         override fun onStop() {
-            if (!closed) {
-                updateConnectionState(WebRtcConnectionState.DISCONNECTED)
-                listener.onError(WebRtcException("MediaProjection was stopped"))
-            }
+            handleProjectionStopped()
         }
     }
 
@@ -180,6 +188,7 @@ class HostWebRtcSession(
                 initialDensityDpi,
             )
             registerDisplayListener()
+            registerScreenLockReceiver()
 
             createOffer(connection)
         } catch (cause: Throwable) {
@@ -239,6 +248,7 @@ class HostWebRtcSession(
         val track: VideoTrack?
         val channel: DataChannel?
         val displayRegistration: Pair<DisplayManager, DisplayManager.DisplayListener>?
+        val lockReceiver: BroadcastReceiver?
 
         synchronized(lock) {
             if (closed) return
@@ -256,11 +266,15 @@ class HostWebRtcSession(
             } else {
                 null
             }
+            lockReceiver = screenLockReceiver.also { screenLockReceiver = null }
             pendingRemoteCandidates.clear()
         }
 
         displayRegistration?.let { (manager, listener) ->
             runCatching { manager.unregisterDisplayListener(listener) }
+        }
+        if (lockReceiver != null) {
+            runCatching { webRtcCore.applicationContext.unregisterReceiver(lockReceiver) }
         }
         mainHandler.removeCallbacksAndMessages(null)
 
@@ -330,6 +344,187 @@ class HostWebRtcSession(
             refreshCaptureFormat(capturedWidth, capturedHeight)
         } else {
             mainHandler.post { refreshCaptureFormat(capturedWidth, capturedHeight) }
+        }
+    }
+
+    /**
+     * Starts screen capture again after the system stopped the previous MediaProjection when the
+     * screen was locked. The WebRTC connection, video track and control channel stay alive.
+     */
+    fun restartCapture(permissionData: Intent): Boolean {
+        val helper: SurfaceTextureHelper
+        val source: VideoSource
+        val context: Context
+        val width: Int
+        val height: Int
+        val dpi: Int
+        val previousCapturer: ScreenCapturerAndroid?
+        synchronized(lock) {
+            if (closed || !started) return false
+            helper = surfaceTextureHelper ?: return false
+            source = videoSource ?: return false
+            context = webRtcCore.applicationContext
+            width = captureWidth
+            height = captureHeight
+            dpi = densityDpi
+            if (width <= 0 || height <= 0) return false
+            previousCapturer = screenCapturer
+        }
+
+        if (previousCapturer != null) {
+            runCatching { previousCapturer.stopCapture() }
+            runCatching { previousCapturer.dispose() }
+        }
+
+        val newCapturer = ScreenCapturerAndroid(permissionData, mediaProjectionCallback)
+        try {
+            newCapturer.initialize(helper, context, source.capturerObserver)
+            synchronized(lock) {
+                if (closed) {
+                    runCatching { newCapturer.dispose() }
+                    return false
+                }
+                screenCapturer = newCapturer
+            }
+            newCapturer.startCapture(width, height, dpi)
+            runCatching { source.adaptOutputFormat(width, height, videoConfig.fps) }
+            synchronized(lock) {
+                if (closed) return false
+                projectionStopped = false
+            }
+            updateViewerScreenLockState()
+            sendCurrentVideoDimensions()
+            return true
+        } catch (_: Throwable) {
+            synchronized(lock) {
+                if (screenCapturer === newCapturer) {
+                    screenCapturer = null
+                }
+            }
+            runCatching { newCapturer.stopCapture() }
+            runCatching { newCapturer.dispose() }
+            return false
+        }
+    }
+
+    private fun registerScreenLockReceiver() {
+        val context = webRtcCore.applicationContext
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF,
+                    Intent.ACTION_SCREEN_ON,
+                    Intent.ACTION_USER_PRESENT,
+                        -> scheduleScreenLockRefresh()
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        val accepted = synchronized(lock) {
+            if (closed) {
+                false
+            } else {
+                screenLockReceiver = receiver
+                true
+            }
+        }
+        if (!accepted) return
+        val registered = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
+        }.isSuccess
+        if (!registered) {
+            synchronized(lock) {
+                if (screenLockReceiver === receiver) {
+                    screenLockReceiver = null
+                }
+            }
+        }
+        scheduleScreenLockRefresh()
+    }
+
+    private fun scheduleScreenLockRefresh() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            refreshScreenLockState()
+        } else {
+            mainHandler.post { refreshScreenLockState() }
+        }
+    }
+
+    private fun refreshScreenLockState() {
+        val locked = isScreenLocked()
+        synchronized(lock) {
+            if (closed) return
+            screenLocked = locked
+        }
+        updateViewerScreenLockState()
+    }
+
+    private fun isScreenLocked(): Boolean {
+        val context = webRtcCore.applicationContext
+        val interactive = runCatching {
+            context.getSystemService(PowerManager::class.java)?.isInteractive
+        }.getOrNull() ?: true
+        return !interactive || runCatching {
+            context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked
+        }.getOrNull() ?: false
+    }
+
+    private fun updateViewerScreenLockState() {
+        val lockedForViewer: Boolean
+        val changed: Boolean
+        synchronized(lock) {
+            if (closed) return
+            lockedForViewer = screenLocked || projectionStopped
+            changed = viewerScreenLocked != lockedForViewer
+            viewerScreenLocked = lockedForViewer
+        }
+        if (changed) {
+            sendControl(ScreenLockState(locked = lockedForViewer))
+        }
+    }
+
+    private fun sendCurrentScreenState() {
+        val locked = synchronized(lock) {
+            if (closed) return
+            viewerScreenLocked
+        }
+        sendControl(ScreenLockState(locked = locked))
+    }
+
+    private fun handleProjectionStopped() {
+        val lockedAtStop = isScreenLocked() || synchronized(lock) { screenLocked }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            handleProjectionStoppedOnMain(lockedAtStop)
+        } else {
+            mainHandler.post { handleProjectionStoppedOnMain(lockedAtStop) }
+        }
+    }
+
+    private fun handleProjectionStoppedOnMain(lockedAtStop: Boolean) {
+        if (closed) return
+        if (!lockedAtStop) {
+            updateConnectionState(WebRtcConnectionState.DISCONNECTED)
+            listener.onError(WebRtcException("MediaProjection was stopped"))
+            return
+        }
+        val newlyStopped = synchronized(lock) {
+            if (closed) return
+            val wasStopped = projectionStopped
+            projectionStopped = true
+            screenLocked = true
+            !wasStopped
+        }
+        updateViewerScreenLockState()
+        if (newlyStopped) {
+            listener.onCaptureRestartRequired()
         }
     }
 
@@ -549,6 +744,7 @@ class HostWebRtcSession(
             _dataChannelState.value = state
             listener.onDataChannelStateChanged(state)
             if (state == WebRtcDataChannelState.OPEN) {
+                sendCurrentScreenState()
                 sendCurrentVideoDimensions()
             }
         }

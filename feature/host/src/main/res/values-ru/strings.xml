@@ -50,6 +50,10 @@
     <string name="host_channel_closed">Закрыт</string>
     <string name="host_disconnect">Отключить</string>
 
+    <string name="host_projection_interrupted_title">Трансляция экрана приостановлена</string>
+    <string name="host_projection_interrupted_description">Экран был заблокирован, поэтому система остановила захват. Запустите трансляцию снова, чтобы возобновить видео для подключённого зрителя.</string>
+    <string name="host_resume_projection">Возобновить трансляцию</string>
+
     <string name="host_error_title">Произошла ошибка</string>
     <string name="host_error_config">Не удалось загрузить настройки трансляции.</string>
     <string name="host_error_projection">Для запуска трансляции нужно разрешение на захват экрана.</string>

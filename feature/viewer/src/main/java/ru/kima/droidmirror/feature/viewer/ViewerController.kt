@@ -43,6 +43,7 @@ import ru.kima.droidmirror.common.protocol.Offer
 import ru.kima.droidmirror.common.protocol.PeerRole
 import ru.kima.droidmirror.common.protocol.ProtocolCodec
 import ru.kima.droidmirror.common.protocol.ProtocolException
+import ru.kima.droidmirror.common.protocol.ScreenLockState
 import ru.kima.droidmirror.common.protocol.SignalingError
 import ru.kima.droidmirror.common.protocol.SignalingErrorCode
 import ru.kima.droidmirror.common.protocol.SignalingMessage
@@ -711,6 +712,16 @@ class ViewerController @Inject constructor(
                         it
                     } else {
                         it.copy(videoWidth = message.width, videoHeight = message.height)
+                    }
+                }
+            }
+
+            is ScreenLockState -> {
+                updateActiveStream(attempt) {
+                    if (it.screenLocked == message.locked) {
+                        it
+                    } else {
+                        it.copy(screenLocked = message.locked)
                     }
                 }
             }

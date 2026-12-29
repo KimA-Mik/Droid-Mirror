@@ -51,6 +51,7 @@ data class ActiveViewerStream(
     val latencyMs: Long? = null,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    val screenLocked: Boolean = false,
 )
 
 data class ViewerUiState(

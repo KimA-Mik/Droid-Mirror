@@ -91,6 +91,15 @@ fun HostScreen(viewModel: HostViewModel = hiltViewModel()) {
         }
     }
 
+    val projectionRestartLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            viewModel.restartProjection(data)
+        }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
@@ -105,6 +114,12 @@ fun HostScreen(viewModel: HostViewModel = hiltViewModel()) {
             val manager = context.getSystemService(MediaProjectionManager::class.java)
             runCatching {
                 projectionLauncher.launch(manager.createScreenCaptureIntent())
+            }
+        },
+        onResumeProjection = {
+            val manager = context.getSystemService(MediaProjectionManager::class.java)
+            runCatching {
+                projectionRestartLauncher.launch(manager.createScreenCaptureIntent())
             }
         },
         onStopHosting = viewModel::stopHosting,
@@ -135,6 +150,7 @@ fun HostContent(
     permissions: HostPermissionsState,
     deviceName: String,
     onStartHosting: () -> Unit,
+    onResumeProjection: () -> Unit,
     onStopHosting: () -> Unit,
     onApproveRequest: (String) -> Unit,
     onDenyRequest: (String) -> Unit,
@@ -166,6 +182,10 @@ fun HostContent(
             onStartHosting = onStartHosting,
             onStopHosting = onStopHosting,
         )
+
+        if (state.needsProjectionConsent) {
+            ProjectionRestartCard(onResume = onResumeProjection)
+        }
 
         state.activeViewer?.let { active ->
             ActiveViewerCard(active = active, onDisconnect = onDisconnectViewer)
@@ -358,6 +378,52 @@ private fun HostingStatusCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(text = stringResource(R.string.host_stop_hosting))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectionRestartCard(
+    onResume: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.host_projection_interrupted_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = stringResource(R.string.host_projection_interrupted_description),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(
+                onClick = onResume,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = stringResource(R.string.host_resume_projection))
             }
         }
     }

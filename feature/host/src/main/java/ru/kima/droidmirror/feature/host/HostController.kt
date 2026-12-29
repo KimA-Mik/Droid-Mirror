@@ -184,6 +184,24 @@ class HostController @Inject constructor(
         }
     }
 
+    fun restartProjection(consentData: Intent) {
+        scope.launch {
+            val currentRuntime = synchronized(lock) { runtime } ?: return@launch
+            val activeSession = synchronized(lock) {
+                if (runtime === currentRuntime) currentRuntime.active else null
+            } ?: return@launch
+            val restarted = activeSession.rtcSession.restartCapture(consentData)
+            if (restarted) {
+                synchronized(lock) {
+                    if (runtime === currentRuntime) {
+                        currentRuntime.needsProjectionConsent = false
+                        publishStateLocked()
+                    }
+                }
+            }
+        }
+    }
+
     fun stopHosting() {
         scope.launch {
             val currentRuntime = synchronized(lock) { runtime }
@@ -494,6 +512,19 @@ class HostController @Inject constructor(
 
                 override fun onDataChannelStateChanged(state: WebRtcDataChannelState) {
                     updateActiveSession(runtime, sessionId) { it.dataChannelState = state }
+                }
+
+                override fun onCaptureRestartRequired() {
+                    scope.launch {
+                        synchronized(lock) {
+                            if (runtime === this@HostController.runtime &&
+                                runtime.active?.sessionId == sessionId
+                            ) {
+                                runtime.needsProjectionConsent = true
+                                publishStateLocked()
+                            }
+                        }
+                    }
                 }
 
                 override fun onError(error: Throwable) {
@@ -1030,6 +1061,7 @@ class HostController @Inject constructor(
             pin = current.pin,
             pendingRequests = current.pending.values.sortedBy { it.requestedAtEpochMs },
             activeViewer = active,
+            needsProjectionConsent = current.needsProjectionConsent,
             error = current.error,
         )
     }
@@ -1052,6 +1084,7 @@ class HostController @Inject constructor(
         var stopping: Boolean = false
         var error: HostError? = null
         var localIpAddress: String? = null
+        var needsProjectionConsent: Boolean = false
         var eventsJob: Job? = null
         var nsdRegistrar: NsdServiceRegistrar? = null
         val clients = mutableMapOf<String, ClientState>()

@@ -41,6 +41,7 @@ interface WebRtcSessionListener {
     fun onConnectionStateChanged(state: WebRtcConnectionState) = Unit
     fun onDataChannelStateChanged(state: WebRtcDataChannelState) = Unit
     fun onProtocolError(error: ProtocolException) = Unit
+    fun onCaptureRestartRequired() = Unit
     fun onError(error: Throwable) = Unit
 }
 

@@ -60,6 +60,7 @@
     <string name="viewer_connection_disconnected">Disconnected</string>
     <string name="viewer_connection_failed">Connection failed</string>
     <string name="viewer_disconnect">Disconnect</string>
+    <string name="viewer_screen_locked">Screen is locked</string>
 
     <string name="viewer_nav_back">Back</string>
     <string name="viewer_nav_home">Home</string>

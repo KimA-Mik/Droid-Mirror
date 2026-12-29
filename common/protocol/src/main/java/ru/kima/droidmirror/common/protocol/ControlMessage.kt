@@ -95,6 +95,16 @@ data class VideoStreamDimensions(
     }
 }
 
+/**
+ * Host screen availability state. While [locked] is true the viewer hides the video and shows a
+ * placeholder without disconnecting the WebRTC session.
+ */
+@Serializable
+@SerialName(MessageTypeNames.SCREEN_LOCK_STATE)
+data class ScreenLockState(
+    val locked: Boolean,
+) : ControlMessage
+
 @Serializable
 @SerialName(MessageTypeNames.PING)
 data class ControlPing(

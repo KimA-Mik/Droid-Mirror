@@ -1,9 +1,7 @@
 package ru.kima.droidmirror.feature.host
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.content.Context
-import android.graphics.Path
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
@@ -27,6 +25,13 @@ import ru.kima.droidmirror.common.protocol.TouchGesture
  */
 class RemoteControlAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val gestureDispatcher = StreamingGestureDispatcher(
+        mainHandler = mainHandler,
+        screenSizeProvider = { screenSize() },
+        dispatch = { description, callback, handler ->
+            dispatchGesture(description, callback, handler)
+        },
+    )
     private var lastScreenWidth = 0
     private var lastScreenHeight = 0
     private var lastConfigurationKey: String? = null
@@ -47,6 +52,7 @@ class RemoteControlAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        gestureDispatcher.cancelActiveGestures()
         if (instance === this) {
             instance = null
         }
@@ -56,45 +62,11 @@ class RemoteControlAccessibilityService : AccessibilityService() {
 
     private fun execute(message: ControlMessage): Boolean {
         return when (message) {
-            is TouchGesture -> executeGesture(message)
+            is TouchGesture -> gestureDispatcher.handleGesture(message)
             is TextInput -> executeTextInput(message.text)
             is NavigationAction -> executeNavigation(message)
             else -> false
         }
-    }
-
-    private fun executeGesture(gesture: TouchGesture): Boolean {
-        if (gesture.strokes.isEmpty()) return false
-        val (screenWidth, screenHeight) = screenSize()
-        if (screenWidth <= 0 || screenHeight <= 0) return false
-
-        val builder = GestureDescription.Builder()
-        var addedStroke = false
-        for (stroke in gesture.strokes) {
-            if (stroke.path.isEmpty()) continue
-            val path = Path()
-            val first = stroke.path.first()
-            path.moveTo(first.x * screenWidth, first.y * screenHeight)
-            for (index in 1 until stroke.path.size) {
-                val point = stroke.path[index]
-                path.lineTo(point.x * screenWidth, point.y * screenHeight)
-            }
-            val duration = stroke.durationMs.coerceIn(1L, MAX_GESTURE_STROKE_DURATION_MS)
-            val startTime = stroke.startTimeMs.coerceIn(0L, MAX_GESTURE_START_TIME_MS)
-            builder.addStroke(
-                GestureDescription.StrokeDescription(
-                    path,
-                    startTime,
-                    duration,
-                    stroke.willContinue,
-                ),
-            )
-            addedStroke = true
-        }
-        if (!addedStroke) return false
-
-        val description = builder.build()
-        return dispatchGesture(description, null, null)
     }
 
     private fun executeTextInput(text: String): Boolean {
@@ -181,8 +153,6 @@ class RemoteControlAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val MAX_GESTURE_STROKE_DURATION_MS = 60_000L
-        private const val MAX_GESTURE_START_TIME_MS = 60_000L
         private const val MAX_NODE_VISIT = 512
 
         @Volatile
@@ -200,6 +170,16 @@ class RemoteControlAccessibilityService : AccessibilityService() {
                 executeSafely()
             } else {
                 service.mainHandler.post { executeSafely() }
+                true
+            }
+        }
+
+        fun cancelActiveGestures() {
+            val service = instance ?: return
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                service.gestureDispatcher.cancelActiveGestures()
+            } else {
+                service.mainHandler.post { service.gestureDispatcher.cancelActiveGestures() }
             }
         }
 

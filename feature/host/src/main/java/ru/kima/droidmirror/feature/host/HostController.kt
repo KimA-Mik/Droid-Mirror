@@ -453,6 +453,7 @@ class HostController @Inject constructor(
                 "Host stopped hosting",
             )
             runCatching { activeSnapshot.rtcSession.close() }
+            RemoteControlAccessibilityService.cancelActiveGestures()
         }
         synchronized(lock) {
             runtimeToStop.clients.clear()
@@ -504,7 +505,11 @@ class HostController @Inject constructor(
                 }
 
                 override fun onControlMessage(message: ControlMessage) {
-                    scope.launch { handleControlMessage(runtime, sessionId, message) }
+                    if (message is ControlPing) {
+                        scope.launch { handleControlMessage(runtime, sessionId, message) }
+                    } else {
+                        handleControlMessage(runtime, sessionId, message)
+                    }
                 }
 
                 override fun onConnectionStateChanged(state: WebRtcConnectionState) {
@@ -603,6 +608,7 @@ class HostController @Inject constructor(
         } ?: return
 
         runCatching { active.rtcSession.close() }
+        RemoteControlAccessibilityService.cancelActiveGestures()
         runtime.server.disconnectClient(active.clientId, reason, message)
         synchronized(lock) {
             removeClientLocked(runtime, active.clientId)
@@ -949,6 +955,7 @@ class HostController @Inject constructor(
         }
         if (active != null) {
             runCatching { active.rtcSession.close() }
+            RemoteControlAccessibilityService.cancelActiveGestures()
         }
         synchronized(lock) {
             removeClientLocked(runtime, clientId)
@@ -971,6 +978,7 @@ class HostController @Inject constructor(
         }
         if (active != null) {
             runCatching { active.rtcSession.close() }
+            RemoteControlAccessibilityService.cancelActiveGestures()
         }
         synchronized(lock) {
             removeClientLocked(runtime, clientId)

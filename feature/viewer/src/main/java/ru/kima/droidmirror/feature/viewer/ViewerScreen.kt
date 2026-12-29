@@ -1,6 +1,7 @@
 package ru.kima.droidmirror.feature.viewer
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -423,10 +424,9 @@ private fun TextInputDialog(
 
 private class MutableStroke(
     val pointerId: Int,
-    val downTimeMs: Long,
-    var lastTimeMs: Long,
-    var endTimeMs: Long? = null,
-    val points: MutableList<NormalizedPoint> = mutableListOf(),
+    var currentPoint: NormalizedPoint,
+    val pendingPoints: MutableList<NormalizedPoint> = mutableListOf(),
+    var active: Boolean = true,
 )
 
 private suspend fun PointerInputScope.captureMultiTouchGestures(
@@ -442,8 +442,10 @@ private suspend fun PointerInputScope.captureMultiTouchGestures(
             return@awaitEachGesture
         }
 
+        val gestureId = nextGestureId()
         val gestureStartTime = down.uptimeMillis
         val strokes = LinkedHashMap<PointerId, MutableStroke>()
+        var lastFlushTime = gestureStartTime
 
         fun normalize(position: Offset): NormalizedPoint = NormalizedPoint(
             x = (position.x / width).coerceIn(0f, 1f),
@@ -451,72 +453,105 @@ private suspend fun PointerInputScope.captureMultiTouchGestures(
         )
 
         fun startStroke(change: PointerInputChange) {
+            val point = normalize(change.position)
             strokes[change.id] = MutableStroke(
                 pointerId = change.id.value.toInt(),
-                downTimeMs = change.uptimeMillis,
-                lastTimeMs = change.uptimeMillis,
-                points = mutableListOf(normalize(change.position)),
+                currentPoint = point,
+                pendingPoints = mutableListOf(point),
             )
         }
 
         fun appendPoint(change: PointerInputChange, force: Boolean) {
             val stroke = strokes[change.id] ?: return
             val point = normalize(change.position)
-            stroke.lastTimeMs = change.uptimeMillis
-            val last = stroke.points.lastOrNull()
-            val farEnough = last == null || squaredDistance(last, point) >=
+            val last = stroke.currentPoint
+            val farEnough = squaredDistance(last, point) >=
                     MIN_POINT_DISTANCE * MIN_POINT_DISTANCE
             if (force || farEnough) {
-                if (last != point) {
-                    stroke.points.add(point)
+                stroke.currentPoint = point
+                if (stroke.pendingPoints.lastOrNull() != point) {
+                    stroke.pendingPoints.add(point)
                 }
             }
+        }
+
+        fun flushSegment() {
+            if (strokes.isEmpty()) return
+            val now = SystemClock.uptimeMillis()
+            val segmentStartMs = (lastFlushTime - gestureStartTime).coerceAtLeast(0L)
+            val segmentDurationMs = (now - lastFlushTime).coerceAtLeast(1L)
+            val protocolStrokes = strokes.values.mapNotNull { stroke ->
+                if (!stroke.active && stroke.pendingPoints.isEmpty()) {
+                    return@mapNotNull null
+                }
+                val path = if (stroke.pendingPoints.isNotEmpty()) {
+                    stroke.pendingPoints.toList().also { stroke.pendingPoints.clear() }
+                } else {
+                    listOf(stroke.currentPoint)
+                }
+                TouchStroke(
+                    pointerId = stroke.pointerId,
+                    startTimeMs = segmentStartMs,
+                    durationMs = segmentDurationMs,
+                    path = path,
+                    willContinue = stroke.active,
+                )
+            }
+            if (protocolStrokes.isNotEmpty()) {
+                onGesture(
+                    TouchGesture(
+                        gestureId = gestureId,
+                        strokes = protocolStrokes,
+                    ),
+                )
+            }
+            val iterator = strokes.entries.iterator()
+            while (iterator.hasNext()) {
+                if (!iterator.next().value.active) {
+                    iterator.remove()
+                }
+            }
+            lastFlushTime = now
         }
 
         startStroke(down)
         down.consume()
+        flushSegment()
 
-        while (true) {
-            val event = awaitPointerEvent()
-            var anyPressed = false
-            for (change in event.changes) {
-                if (change.changedToDownIgnoreConsumed()) {
-                    startStroke(change)
+        try {
+            while (strokes.isNotEmpty()) {
+                val event = withTimeoutOrNull(SEGMENT_INTERVAL_MS) { awaitPointerEvent() }
+                if (event == null) {
+                    flushSegment()
+                    continue
                 }
-                if (change.changedToUpIgnoreConsumed()) {
-                    appendPoint(change, force = true)
-                    strokes[change.id]?.let { stroke ->
-                        stroke.endTimeMs = change.uptimeMillis
+                var flushNow = false
+                for (change in event.changes) {
+                    if (change.changedToDownIgnoreConsumed()) {
+                        startStroke(change)
+                        flushNow = true
                     }
-                } else if (change.pressed) {
-                    appendPoint(change, force = false)
+                    if (change.changedToUpIgnoreConsumed()) {
+                        appendPoint(change, force = true)
+                        strokes[change.id]?.let { stroke ->
+                            stroke.active = false
+                            flushNow = true
+                        }
+                    } else if (change.pressed) {
+                        appendPoint(change, force = false)
+                    }
+                    change.consume()
                 }
-                if (change.pressed) anyPressed = true
-                change.consume()
+                val now = SystemClock.uptimeMillis()
+                if (flushNow || now - lastFlushTime >= SEGMENT_INTERVAL_MS) {
+                    flushSegment()
+                }
             }
-            if (!anyPressed) break
-        }
-
-        val gestureEndTime = strokes.values.maxOfOrNull { it.endTimeMs ?: it.lastTimeMs }
-            ?: gestureStartTime
-        val protocolStrokes = strokes.values.mapNotNull { stroke ->
-            if (stroke.points.isEmpty()) return@mapNotNull null
-            val duration = ((stroke.endTimeMs ?: gestureEndTime) - stroke.downTimeMs)
-                .coerceAtLeast(1L)
-            TouchStroke(
-                pointerId = stroke.pointerId,
-                startTimeMs = (stroke.downTimeMs - gestureStartTime).coerceAtLeast(0L),
-                durationMs = duration,
-                path = stroke.points.toList(),
-            )
-        }
-        if (protocolStrokes.isNotEmpty()) {
-            onGesture(
-                TouchGesture(
-                    gestureId = nextGestureId(),
-                    strokes = protocolStrokes,
-                ),
-            )
+        } finally {
+            if (strokes.isNotEmpty()) {
+                strokes.values.forEach { it.active = false }
+                flushSegment()
+            }
         }
     }
 }
@@ -549,3 +584,4 @@ private fun channelStateText(state: WebRtcDataChannelState): String = when (stat
 }
 
 private const val MIN_POINT_DISTANCE = 0.004f
+private const val SEGMENT_INTERVAL_MS = 16L

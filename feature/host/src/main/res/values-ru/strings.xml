@@ -1,0 +1,60 @@
+<resources>
+    <string name="host_screen_title">Хост</string>
+    <string name="host_service_channel_name">Трансляция экрана</string>
+    <string name="host_service_channel_description">Уведомление о том, что устройство транслирует экран.</string>
+    <string name="host_service_notification_title">Droid Mirror транслирует экран</string>
+    <string name="host_service_notification_text">Трансляция экрана активна</string>
+    <string name="host_service_notification_stop">Остановить</string>
+
+    <string name="host_status_stopped">Трансляция не запущена</string>
+    <string name="host_status_starting">Запуск трансляции…</string>
+    <string name="host_status_running">Трансляция в локальной сети</string>
+    <string name="host_status_stopping">Остановка…</string>
+    <string name="host_start_hosting">Начать трансляцию</string>
+    <string name="host_stop_hosting">Остановить трансляцию</string>
+
+    <string name="host_device_label">Устройство: %1$s</string>
+    <string name="host_address_title">Адрес подключения</string>
+    <string name="host_address_unknown">Wi-Fi адрес не найден</string>
+    <string name="host_address_format">%1$s:%2$d</string>
+    <string name="host_port_only">Порт %1$d</string>
+
+    <string name="host_pin_title">PIN для подключения</string>
+    <string name="host_pin_description">Введите этот PIN на устройстве просмотра. Перед началом просмотра вы подтвердите запрос.</string>
+
+    <string name="host_permissions_title">Разрешения</string>
+    <string name="host_accessibility_title">Служба удалённого управления</string>
+    <string name="host_accessibility_enabled">Включена</string>
+    <string name="host_accessibility_disabled">Отключена</string>
+    <string name="host_accessibility_description">Нужна для удалённых касаний, ввода текста и навигации.</string>
+    <string name="host_open_accessibility_settings">Открыть настройки спец. возможностей</string>
+    <string name="host_notifications_title">Уведомления</string>
+    <string name="host_notifications_granted">Разрешены</string>
+    <string name="host_notifications_denied">Запрещены</string>
+    <string name="host_notifications_description">Нужны для показа уведомления об активной трансляции экрана.</string>
+    <string name="host_allow_notifications">Разрешить</string>
+
+    <string name="host_pending_title">Запросы доступа</string>
+    <string name="host_pending_device">%1$s</string>
+    <string name="host_pending_device_id">ID устройства: %1$s</string>
+    <string name="host_approve">Разрешить</string>
+    <string name="host_deny">Отклонить</string>
+
+    <string name="host_active_title">Удалённое управление активно</string>
+    <string name="host_active_connecting">Подключение зрителя…</string>
+    <string name="host_active_device">Управляет %1$s</string>
+    <string name="host_active_control_channel">Канал управления: %1$s</string>
+    <string name="host_channel_open">Открыт</string>
+    <string name="host_channel_connecting">Подключение</string>
+    <string name="host_channel_closing">Закрытие</string>
+    <string name="host_channel_closed">Закрыт</string>
+    <string name="host_disconnect">Отключить</string>
+
+    <string name="host_error_title">Произошла ошибка</string>
+    <string name="host_error_config">Не удалось загрузить настройки трансляции.</string>
+    <string name="host_error_projection">Для запуска трансляции нужно разрешение на захват экрана.</string>
+    <string name="host_error_server">Не удалось запустить сервер сигнализации. Проверьте порт и сеть.</string>
+    <string name="host_error_nsd">Не удалось запустить автоматический поиск. Используйте адрес подключения вручную.</string>
+    <string name="host_error_paired">Не удалось сохранить сопряжённое устройство.</string>
+    <string name="host_dismiss">Закрыть</string>
+</resources>

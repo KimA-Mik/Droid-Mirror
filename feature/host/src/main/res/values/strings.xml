@@ -1,0 +1,60 @@
+<resources>
+    <string name="host_screen_title">Host</string>
+    <string name="host_service_channel_name">Screen hosting</string>
+    <string name="host_service_channel_description">Notifies while this device is sharing its screen.</string>
+    <string name="host_service_notification_title">Droid Mirror is hosting</string>
+    <string name="host_service_notification_text">Screen streaming is active</string>
+    <string name="host_service_notification_stop">Stop</string>
+
+    <string name="host_status_stopped">Not hosting</string>
+    <string name="host_status_starting">Starting hosting…</string>
+    <string name="host_status_running">Hosting on this network</string>
+    <string name="host_status_stopping">Stopping…</string>
+    <string name="host_start_hosting">Start hosting</string>
+    <string name="host_stop_hosting">Stop hosting</string>
+
+    <string name="host_device_label">Device: %1$s</string>
+    <string name="host_address_title">Connection address</string>
+    <string name="host_address_unknown">No Wi-Fi address detected</string>
+    <string name="host_address_format">%1$s:%2$d</string>
+    <string name="host_port_only">Port %1$d</string>
+
+    <string name="host_pin_title">Pairing PIN</string>
+    <string name="host_pin_description">Enter this PIN on the viewer device. You will approve the request before viewing starts.</string>
+
+    <string name="host_permissions_title">Permissions</string>
+    <string name="host_accessibility_title">Remote control service</string>
+    <string name="host_accessibility_enabled">Enabled</string>
+    <string name="host_accessibility_disabled">Disabled</string>
+    <string name="host_accessibility_description">Required to send remote touch, text and navigation actions.</string>
+    <string name="host_open_accessibility_settings">Open accessibility settings</string>
+    <string name="host_notifications_title">Notifications</string>
+    <string name="host_notifications_granted">Allowed</string>
+    <string name="host_notifications_denied">Not allowed</string>
+    <string name="host_notifications_description">Required to show the active screen-hosting notification.</string>
+    <string name="host_allow_notifications">Allow</string>
+
+    <string name="host_pending_title">Access requests</string>
+    <string name="host_pending_device">%1$s</string>
+    <string name="host_pending_device_id">Device ID: %1$s</string>
+    <string name="host_approve">Approve</string>
+    <string name="host_deny">Deny</string>
+
+    <string name="host_active_title">Remote control active</string>
+    <string name="host_active_connecting">Viewer connecting…</string>
+    <string name="host_active_device">Controlled by %1$s</string>
+    <string name="host_active_control_channel">Control channel: %1$s</string>
+    <string name="host_channel_open">Open</string>
+    <string name="host_channel_connecting">Connecting</string>
+    <string name="host_channel_closing">Closing</string>
+    <string name="host_channel_closed">Closed</string>
+    <string name="host_disconnect">Disconnect</string>
+
+    <string name="host_error_title">Something went wrong</string>
+    <string name="host_error_config">Could not load hosting settings.</string>
+    <string name="host_error_projection">Screen projection permission is required to start hosting.</string>
+    <string name="host_error_server">Could not start the signaling server. Check the port and network.</string>
+    <string name="host_error_nsd">Automatic discovery failed. Use the connection address manually.</string>
+    <string name="host_error_paired">Could not save the paired device.</string>
+    <string name="host_dismiss">Dismiss</string>
+</resources>

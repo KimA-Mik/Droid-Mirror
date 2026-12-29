@@ -20,7 +20,7 @@ android {
 }
 
 dependencies {
-    implementation(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.serialization.json)
     implementation(libs.kotlin.coroutines.core)
 
     testImplementation(libs.junit)

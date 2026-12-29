@@ -56,6 +56,7 @@ class HostWebRtcSession(
     private val listener: WebRtcSessionListener = NoOpWebRtcSessionListener,
 ) : Closeable {
     private val lock = Any()
+    private val encoderRateOwner = Any()
 
     private val _connectionState = MutableStateFlow(WebRtcConnectionState.NEW)
     val connectionState: StateFlow<WebRtcConnectionState> = _connectionState.asStateFlow()
@@ -136,6 +137,9 @@ class HostWebRtcSession(
         }
 
         try {
+            val encodingProfile = videoEncodingProfile(videoConfig)
+            webRtcCore.setEncoderRateLimits(encoderRateOwner, encodingProfile)
+
             val connection = webRtcCore.createPeerConnection(peerConnectionObserver)
             synchronized(lock) { peerConnection = connection }
 
@@ -272,6 +276,7 @@ class HostWebRtcSession(
             pendingRemoteCandidates.clear()
         }
 
+        webRtcCore.setEncoderRateLimits(encoderRateOwner, null)
         displayRegistration?.let { (manager, listener) ->
             runCatching { manager.unregisterDisplayListener(listener) }
         }

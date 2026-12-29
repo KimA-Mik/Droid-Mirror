@@ -17,6 +17,10 @@
 -keep interface org.webrtc.** { *; }
 -dontwarn org.webrtc.**
 
+# Custom Java VideoEncoder implementations are called back from WebRTC native code.
+-keep class ru.kima.droidmirror.common.network.RateLimitedVideoEncoderFactory { *; }
+-keep class ru.kima.droidmirror.common.network.RateLimitedVideoEncoder { *; }
+
 # WebRTC 150 uses JNI Zero; JNI_OnLoad looks up org.jni_zero.JniZero and its natives by name.
 -keep class org.jni_zero.** { *; }
 -keep interface org.jni_zero.** { *; }

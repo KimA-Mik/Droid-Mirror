@@ -3,7 +3,6 @@ package ru.kima.droidmirror.common.network
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.webrtc.DefaultVideoDecoderFactory
-import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
 import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
@@ -35,6 +34,12 @@ class WebRtcCore @Inject constructor(
         get() = eglBase.eglBaseContext
 
     private val peerConnectionFactory: PeerConnectionFactory = createFactory()
+
+    private val encoderRateLock = Any()
+
+    @Volatile
+    private var encoderRateLimits: VideoEncodingProfile? = null
+    private var encoderRateOwner: Any? = null
 
     @Volatile
     private var released = false
@@ -89,6 +94,20 @@ class WebRtcCore @Inject constructor(
             .orEmpty()
     }
 
+    internal fun setEncoderRateLimits(owner: Any, limits: VideoEncodingProfile?) {
+        synchronized(encoderRateLock) {
+            if (limits == null) {
+                if (encoderRateOwner === owner) {
+                    encoderRateOwner = null
+                    encoderRateLimits = null
+                }
+            } else {
+                encoderRateOwner = owner
+                encoderRateLimits = limits
+            }
+        }
+    }
+
     override fun close() {
         if (released) return
         released = true
@@ -98,10 +117,9 @@ class WebRtcCore @Inject constructor(
 
     private fun createFactory(): PeerConnectionFactory {
         ensureNativeInitialized(applicationContext)
-        val encoderFactory = DefaultVideoEncoderFactory(
-            /* eglContext = */ eglBase.eglBaseContext,
-            /* enableIntelVp8Encoder = */ true,
-            /* enableH264HighProfile = */ true,
+        val encoderFactory = RateLimitedVideoEncoderFactory(
+            eglContext = eglBase.eglBaseContext,
+            limitsProvider = { encoderRateLimits },
         )
         val decoderFactory = DefaultVideoDecoderFactory(eglBase.eglBaseContext)
         return PeerConnectionFactory.builder()

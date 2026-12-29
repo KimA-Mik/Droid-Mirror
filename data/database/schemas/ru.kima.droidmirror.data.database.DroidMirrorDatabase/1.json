@@ -1,0 +1,59 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "98e0ba4569cf98063036b460031bb86c",
+    "entities": [
+      {
+        "tableName": "paired_devices",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`deviceId` TEXT NOT NULL, `deviceName` TEXT NOT NULL, `pairedToken` TEXT NOT NULL, `lastHostAddress` TEXT, `lastHostPort` INTEGER, `lastConnectedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`deviceId`))",
+        "fields": [
+          {
+            "fieldPath": "deviceId",
+            "columnName": "deviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceName",
+            "columnName": "deviceName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pairedToken",
+            "columnName": "pairedToken",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastHostAddress",
+            "columnName": "lastHostAddress",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastHostPort",
+            "columnName": "lastHostPort",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastConnectedAtEpochMs",
+            "columnName": "lastConnectedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "deviceId"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '98e0ba4569cf98063036b460031bb86c')"
+    ]
+  }
+}

@@ -24,7 +24,7 @@ class AppConfigTest {
                 width = 1920,
                 height = 1080,
                 fps = 60,
-                bitrateKbps = 9_500,
+                bitrateKbps = 45_000,
             ),
             themeMode = ThemeMode.DARK,
             dynamicColor = false,
@@ -60,7 +60,7 @@ class AppConfigTest {
             width = 1920,
             height = 1080,
             fps = 60,
-            bitrateKbps = 12_000,
+            bitrateKbps = 50_000,
         )
 
         assertEquals(1920, config.width)
@@ -85,7 +85,7 @@ class AppConfigTest {
         repository.setHostPort(9123)
         repository.setVideoResolution(854, 480)
         repository.setVideoFps(60)
-        repository.setVideoBitrate(4_500)
+        repository.setVideoBitrate(35_000)
         repository.setThemeMode(ThemeMode.DARK)
         repository.setDynamicColor(false)
 
@@ -94,7 +94,7 @@ class AppConfigTest {
         assertEquals("My Phone", updated.deviceName)
         assertEquals(9123, updated.hostPort)
         assertEquals(
-            VideoConfig(width = 854, height = 480, fps = 60, bitrateKbps = 4_500),
+            VideoConfig(width = 854, height = 480, fps = 60, bitrateKbps = 35_000),
             updated.videoConfig,
         )
         assertEquals(ThemeMode.DARK, updated.themeMode)

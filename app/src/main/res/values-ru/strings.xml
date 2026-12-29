@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">Droid Mirror</string>
+    <string name="nav_connect">Подключение</string>
+    <string name="nav_host">Хост</string>
+    <string name="nav_settings">Настройки</string>
     <string name="accessibility_service_label">Удалённое управление</string>
     <string name="accessibility_service_description">Позволяет Droid Mirror нажимать, проводить пальцем, вводить текст и управлять навигацией на этом устройстве, пока удалённое управление активно.</string>
 </resources>
